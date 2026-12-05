@@ -6,8 +6,9 @@ A bike-only AI chatbot. Ask about any motorcycle or scooter and MotoMind searche
 
 ## How it works
 
-- `server.js` is a small Node server. For each question it calls **Google Gemini** (free tier) with **Grounding with Google Search**, so answers come from live pages (manufacturer sites, BikeWale, BikeDekho, ZigWheels, Autocar India and others), and streams the answer to the page.
-- It uses `gemini-2.5-flash` first and falls back to `gemini-2.5-flash-lite` when the first one's free quota runs out. These are the models where Google currently includes free Search grounding (shared limit of 500 grounded requests a day; per-minute and per-day request limits on the free tier are lower and Google can change them).
+- `server.js` is a small Node server. For each question it asks **Google Gemini** (free tier) and gives it a `search_web` tool. Gemini runs up to 8 live searches through **Tavily** (manufacturer sites, BikeWale, BikeDekho, ZigWheels, Autocar India and others), then writes the spec sheet.
+- Models are tried in order: `gemini-3.5-flash`, `gemini-3.1-flash-lite`, `gemini-3-flash-preview`, `gemini-2.5-flash`. If one is unavailable to your key or out of free quota, the next one answers. Override with `MOTOMIND_MODEL`.
+- Tavily search works without a key (rate-limited). A free Tavily key (1,000 searches a month, no card) raises the limit: set `TAVILY_API_KEY`.
 - `prompt.js` holds the rules: bike-only scope, the exact default message, and every field the spec sheet must include.
 - `public/index.html` is the whole UI.
 
@@ -30,7 +31,7 @@ npm start                 # open http://localhost:3000
 
 ## Cost
 
-Free. The Gemini free tier and Render's free plan cost nothing. The limits: Google allows only a small number of free requests per minute and per day, so if many questions come in, riders see "free quota used up" until it resets. Note that on the free tier Google may use prompts to improve its products, which is one more reason MotoMind strips personal details before sending.
+Free. The Gemini free tier, Tavily's free search and Render's free plan cost nothing. The limits: Google allows only a small number of free requests per minute and per day, so if many questions come in, riders see "free quota used up" until it resets. Note that on the free tier Google may use prompts to improve its products, which is one more reason MotoMind strips personal details before sending.
 
 ## Deploy for free on Render
 

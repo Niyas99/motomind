@@ -1,4 +1,5 @@
-// MotoMind server: serves the UI and answers bike questions with Google Gemini + Google Search grounding (free tier).
+// MotoMind server: serves the UI and answers bike questions with Google Gemini (free tier) plus live web search
+// through Tavily (works without a key; a free key raises the limits).
 // Nothing the rider types is logged or stored: each request is answered and forgotten.
 import http from "node:http";
 import { readFile } from "node:fs/promises";
@@ -6,15 +7,46 @@ import { GoogleGenAI } from "@google/genai";
 import { SYSTEM, NOT_BIKE_TOKEN, DEFAULT_MESSAGE } from "./prompt.js";
 
 const PORT = Number(process.env.PORT) || 3000;
-// Free-tier Google Search grounding is offered on the Gemini 2.5 Flash family. Tried in order: when one model's
-// free daily quota runs out or it is unavailable, the next one answers.
-const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+// Free-tier Gemini text models, tried in order: when one is unavailable to the key or out of free quota, the next answers.
+const DEFAULT_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash"];
 const chosen = (process.env.MOTOMIND_MODEL || "").split(",").map((m) => m.trim()).filter((m) => m.startsWith("gemini"));
 const MODELS = chosen.length ? chosen : DEFAULT_MODELS; // an old Claude model name left in settings is ignored
 const MAX_SEARCHES = 8; // the page's "search fuel" gauge counts down from 8
 const MAX_BODY = 8 * 1024 * 1024; // room for one photo
 const KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
+const TAVILY_KEY = process.env.TAVILY_API_KEY || "";
 const ai = KEY ? new GoogleGenAI({ apiKey: KEY }) : null;
+
+const SEARCH_TOOL = {
+  functionDeclarations: [{
+    name: "search_web",
+    description: "Search the live web. Returns up to 5 pages with title, url and the relevant text. Use it before answering any bike question; run several searches (official site, BikeWale, BikeDekho, ZigWheels, Autocar India) to fill every field.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: { query: { type: "string", description: "What to search for, e.g. 'Kawasaki Ninja ZX-10R 2026 on-road price Delhi'" } },
+      required: ["query"],
+    },
+  }],
+};
+
+async function searchWeb(query, signal) {
+  const r = await fetch("https://api.tavily.com/search", {
+    method: "POST",
+    signal,
+    headers: {
+      "content-type": "application/json",
+      ...(TAVILY_KEY ? { authorization: `Bearer ${TAVILY_KEY}` } : { "x-tavily-access-mode": "keyless" }),
+    },
+    body: JSON.stringify({ query: scrub(query).slice(0, 300), max_results: 5, search_depth: "basic", country: "india" }),
+  });
+  if (!r.ok) {
+    const err = new Error(`search ${r.status}`);
+    err.searchStatus = r.status;
+    throw err;
+  }
+  const data = await r.json();
+  return (data.results || []).map((x) => ({ title: String(x.title || ""), url: String(x.url || ""), content: String(x.content || "").slice(0, 1500) }));
+}
 
 // Strip personal data before anything leaves this server. public/index.html has the same function.
 const STATES = "AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UA|UP|WB";
@@ -67,7 +99,7 @@ function buildContents(body) {
   return msgs;
 }
 
-const statusOf = (e) => Number(e?.status || e?.code || /"code":\s*(\d{3})/.exec(String(e?.message))?.[1] || 0);
+const statusOf = (e) => Number(e?.status || /"code":\s*(\d{3})/.exec(String(e?.message))?.[1] || 0);
 
 async function chat(req, res) {
   let contents;
@@ -81,60 +113,68 @@ async function chat(req, res) {
   const ctl = new AbortController();
   res.on("close", () => ctl.abort());
 
-  let held = ""; // hold the first characters until we know it is not the NOT_BIKE token
-  let released = false;
   const sources = new Map();
-  const queries = new Set();
-  let lastError;
-  try {
-    if (!ai) throw Object.assign(new Error("no key"), { kind: "nokey" });
-    emit("status", { text: "Searching the web" });
-    for (const model of MODELS) {
-      try {
-        const stream = await ai.models.generateContentStream({
-          model,
-          contents,
-          config: { systemInstruction: SYSTEM, tools: [{ googleSearch: {} }], abortSignal: ctl.signal },
-        });
-        for await (const chunk of stream) {
-          const meta = chunk.candidates?.[0]?.groundingMetadata;
-          for (const q of meta?.webSearchQueries || []) {
-            if (!queries.has(q)) {
-              queries.add(q);
-              if (queries.size > 1 && queries.size <= MAX_SEARCHES) emit("status", { text: "Searching the web" });
-            }
-          }
-          let grew = false;
-          for (const g of meta?.groundingChunks || []) {
-            const uri = g.web?.uri;
-            if (uri?.startsWith("https://") && !sources.has(uri)) { sources.set(uri, g.web.title || uri); grew = true; }
-          }
-          if (grew) emit("status", { text: `Read ${sources.size} pages` });
-          const piece = chunk.text || "";
-          if (!piece) continue;
-          if (released) { emit("text", { delta: piece }); continue; }
-          held += piece;
-          const t = held.trimStart();
-          if (t.length >= NOT_BIKE_TOKEN.length || !NOT_BIKE_TOKEN.startsWith(t)) {
-            if (t.startsWith(NOT_BIKE_TOKEN)) { released = "not_bike"; continue; }
-            released = true;
-            emit("text", { delta: held });
+  let searches = 0, searchFailures = 0;
+  const config = { systemInstruction: SYSTEM, tools: [SEARCH_TOOL], abortSignal: ctl.signal };
+
+  // One answer: let the model call search_web until it writes the spec sheet.
+  async function answerWith(model) {
+    const convo = [...contents];
+    for (let round = 0; round <= MAX_SEARCHES; round++) {
+      const lastRound = round === MAX_SEARCHES;
+      const resp = await ai.models.generateContent({
+        model, contents: convo,
+        config: lastRound ? { ...config, toolConfig: { functionCallingConfig: { mode: "NONE" } } } : config,
+      });
+      const calls = resp.functionCalls || [];
+      if (!calls.length) return resp.text || "";
+      convo.push(resp.candidates[0].content); // keep the model's turn as-is (it carries thought signatures)
+      const replies = await Promise.all(calls.map(async (call) => {
+        let response;
+        if (searches >= MAX_SEARCHES) response = { error: "Search limit reached. Write the answer now with what you have." };
+        else {
+          searches++;
+          emit("status", { text: "Searching the web" });
+          try {
+            const results = await searchWeb(String(call.args?.query || ""), ctl.signal);
+            for (const r of results) if (r.url.startsWith("https://")) sources.set(r.url, r.title || r.url);
+            emit("status", { text: `Read ${sources.size} pages` });
+            response = { results };
+          } catch (e) {
+            searchFailures++;
+            response = { error: "Search failed. Try a different query, or answer with what you have and say which values could not be checked." };
           }
         }
+        return { functionResponse: { id: call.id, name: call.name, response } };
+      }));
+      convo.push({ role: "user", parts: replies });
+    }
+    return "";
+  }
+
+  try {
+    if (!ai) throw Object.assign(new Error("no key"), { kind: "nokey" });
+    let text, lastError;
+    for (const model of MODELS) {
+      try {
+        text = await answerWith(model);
         lastError = null;
         break;
       } catch (e) {
         lastError = e;
-        // Only move to the next model if nothing reached the rider yet and the problem is quota or availability.
-        if (released || held || ctl.signal.aborted || ![403, 404, 429, 500, 503].includes(statusOf(e))) break;
+        if (ctl.signal.aborted || ![403, 404, 429, 500, 503].includes(statusOf(e))) break;
+        console.error("model skipped:", model, statusOf(e));
       }
     }
     if (lastError) throw lastError;
-    if (released !== true) {
-      const t = held.trim();
-      const notBike = released === "not_bike" || !t || NOT_BIKE_TOKEN.startsWith(t);
-      emit("text", { delta: notBike ? DEFAULT_MESSAGE : held });
+    const t = (text || "").trim();
+    const answer = !t || t.startsWith(NOT_BIKE_TOKEN) ? DEFAULT_MESSAGE : t;
+    // Send the finished answer in small pieces so the page can animate it.
+    for (let i = 0; i < answer.length && !ctl.signal.aborted; i += 160) {
+      emit("text", { delta: answer.slice(i, i + 160) });
+      await new Promise((r) => setTimeout(r, 15));
     }
+    if (searchFailures && !sources.size) console.error("search failed for every query");
     emit("done", { sources: [...sources].slice(0, 12).map(([url, title]) => ({ url, title })) });
   } catch (e) {
     if (!ctl.signal.aborted) {
@@ -143,7 +183,7 @@ async function chat(req, res) {
         : /API key not valid|API_KEY_INVALID|invalid api key/i.test(text) ? "MotoMind's Google Gemini API key is wrong. Copy it again from aistudio.google.com and update GEMINI_API_KEY."
         : code === 429 ? "MotoMind's free Google quota is used up for now. Wait a minute and try again; if it keeps happening, the daily free limit is reached and it resets tomorrow."
         : code === 403 ? "This Gemini API key isn't allowed to use these models. Create a new key at aistudio.google.com."
-        : code === 404 ? `None of these models are available to this key: ${MODELS.join(", ")}. Change MOTOMIND_MODEL.`
+        : code === 404 ? `None of these models are available to this key: ${MODELS.join(", ")}. Set MOTOMIND_MODEL to a model listed in aistudio.google.com.`
         : code >= 500 ? "Google's AI service is busy right now. Try again in a minute."
         : /SAFETY|blocked/i.test(text) ? "This question was blocked by the AI's safety filter. Try asking it another way."
         : "Something went wrong while searching. Please try again.";

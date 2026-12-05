@@ -10,3 +10,5 @@ services:
     envVars:
       - key: GEMINI_API_KEY
         sync: false # Render asks you for the key; it is never stored in GitHub
+      - key: TAVILY_API_KEY
+        sync: false # optional: free key from tavily.com for higher search limits
