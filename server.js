@@ -7,6 +7,8 @@ import { SYSTEM, NOT_BIKE_TOKEN, DEFAULT_MESSAGE } from "./prompt.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL = process.env.MOTOMIND_MODEL || "claude-opus-5-5";
+// Server-side refusal fallbacks exist only for these models (not Haiku).
+const FALLBACK = /^claude-(opus-5-5|sonnet-5-5|fable-5-2)$/.test(MODEL);
 const MAX_BODY = 8 * 1024 * 1024; // room for one photo
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY (or an `ant auth login` profile)
 
@@ -82,8 +84,7 @@ async function chat(req, res) {
         {
           model: MODEL,
           max_tokens: 32000,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
+          ...(FALLBACK ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
           thinking: { type: "adaptive" },
           output_config: { effort: "medium" },
           system: SYSTEM,
@@ -130,11 +131,18 @@ async function chat(req, res) {
     emit("done", { sources: [...sources].slice(0, 12).map(([url, title]) => ({ url, title })) });
   } catch (e) {
     if (!ctl.signal.aborted) {
-      const msg = e instanceof Anthropic.AuthenticationError ? "The server's Anthropic API key is missing or invalid."
-        : e instanceof Anthropic.RateLimitError ? "Too many questions right now. Try again in a minute."
-        : e.code === "refused" ? e.message
+      const apiMsg = String(e?.error?.error?.message || e?.message || "");
+      const msg = e instanceof Anthropic.AuthenticationError || !process.env.ANTHROPIC_API_KEY
+          ? "MotoMind's Anthropic API key is missing or wrong. Add ANTHROPIC_API_KEY in the server's environment settings."
+        : /credit balance/i.test(apiMsg) ? "MotoMind's Anthropic account is out of credits. Add credits at console.anthropic.com (Billing)."
+        : e instanceof Anthropic.PermissionDeniedError ? "This Anthropic API key isn't allowed to use this model or web search. Check the key's workspace settings."
+        : e instanceof Anthropic.NotFoundError ? `The model "${MODEL}" isn't available to this API key. Change MOTOMIND_MODEL.`
+        : e instanceof Anthropic.RateLimitError ? "Too many questions right now, or the account hit its spend limit. Try again in a minute."
+        : e instanceof Anthropic.InternalServerError || e?.status === 529 ? "Claude is busy right now. Try again in a minute."
+        : e?.code === "refused" ? e.message
         : "Something went wrong while searching. Please try again.";
-      console.error("chat failed:", e.status || "", e.name); // never log the question itself
+      // Never log the question itself; the API's error text describes the request settings only.
+      console.error("chat failed:", e?.status || "", e?.name || "", apiMsg.slice(0, 300));
       emit("error", { message: msg });
     }
   }
