@@ -8,7 +8,5 @@ services:
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
-      - key: ANTHROPIC_API_KEY
+      - key: GEMINI_API_KEY
         sync: false # Render asks you for the key; it is never stored in GitHub
-      - key: MOTOMIND_MODEL
-        value: claude-haiku-5-5

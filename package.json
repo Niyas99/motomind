@@ -1,7 +1,7 @@
 {
   "name": "motomind",
   "version": "1.0.0",
-  "description": "Bike-only AI chatbot that searches the web live and answers with a full spec sheet.",
+  "description": "Bike-only AI chatbot that searches the web live (Google Gemini free tier) and answers with a full spec sheet.",
   "type": "module",
   "main": "server.js",
   "scripts": {
@@ -11,6 +11,6 @@
     "node": ">=22.9"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0"
+    "@google/genai": "^3.7.0"
   }
 }

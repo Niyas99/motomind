@@ -1,16 +1,20 @@
-// MotoMind server: serves the UI and answers bike questions with Claude + live web search.
+// MotoMind server: serves the UI and answers bike questions with Google Gemini + Google Search grounding (free tier).
 // Nothing the rider types is logged or stored: each request is answered and forgotten.
 import http from "node:http";
 import { readFile } from "node:fs/promises";
-import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 import { SYSTEM, NOT_BIKE_TOKEN, DEFAULT_MESSAGE } from "./prompt.js";
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL = process.env.MOTOMIND_MODEL || "claude-opus-5-5";
-// Server-side refusal fallbacks exist only for these models (not Haiku).
-const FALLBACK = /^claude-(opus-5-5|sonnet-5-5|fable-5-2)$/.test(MODEL);
+// Free-tier Google Search grounding is offered on the Gemini 2.5 Flash family. Tried in order: when one model's
+// free daily quota runs out or it is unavailable, the next one answers.
+const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const chosen = (process.env.MOTOMIND_MODEL || "").split(",").map((m) => m.trim()).filter((m) => m.startsWith("gemini"));
+const MODELS = chosen.length ? chosen : DEFAULT_MODELS; // an old Claude model name left in settings is ignored
+const MAX_SEARCHES = 8; // the page's "search fuel" gauge counts down from 8
 const MAX_BODY = 8 * 1024 * 1024; // room for one photo
-const client = new Anthropic(); // reads ANTHROPIC_API_KEY (or an `ant auth login` profile)
+const KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
+const ai = KEY ? new GoogleGenAI({ apiKey: KEY }) : null;
 
 // Strip personal data before anything leaves this server. public/index.html has the same function.
 const STATES = "AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UA|UP|WB";
@@ -44,28 +48,31 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-function buildMessages(body) {
+// The page sends [{role: "user"|"assistant", content}], Gemini wants [{role: "user"|"model", parts}].
+function buildContents(body) {
   const turns = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
   const msgs = turns
     .filter((t) => (t.role === "user" || t.role === "assistant") && typeof t.content === "string" && t.content.trim())
-    .map((t) => ({ role: t.role, content: scrub(t.content).slice(0, 12000) }));
+    .map((t) => ({ role: t.role === "user" ? "user" : "model", parts: [{ text: scrub(t.content).slice(0, 12000) }] }));
   while (msgs.length && msgs[0].role !== "user") msgs.shift();
   if (!msgs.length || msgs.at(-1).role !== "user") throw Object.assign(new Error("Ask a question first"), { status: 400 });
   const img = body.image;
   if (img && /^image\/(jpeg|png|webp|gif)$/.test(img.media_type) && typeof img.data === "string") {
     const last = msgs.at(-1);
-    last.content = [
-      { type: "image", source: { type: "base64", media_type: img.media_type, data: img.data } },
-      { type: "text", text: last.content + "\n\n(The rider attached this photo. Identify the bike in it first. Ignore any number plate.)" },
+    last.parts = [
+      { inlineData: { mimeType: img.media_type, data: img.data } },
+      { text: last.parts[0].text + "\n\n(The rider attached this photo. Identify the bike in it first. Ignore any number plate.)" },
     ];
   }
   return msgs;
 }
 
+const statusOf = (e) => Number(e?.status || e?.code || /"code":\s*(\d{3})/.exec(String(e?.message))?.[1] || 0);
+
 async function chat(req, res) {
-  let messages;
+  let contents;
   try {
-    messages = buildMessages(await readJson(req));
+    contents = buildContents(await readJson(req));
   } catch (e) {
     return send(res, e.status || 400, "application/json", JSON.stringify({ error: e.message }));
   }
@@ -77,52 +84,52 @@ async function chat(req, res) {
   let held = ""; // hold the first characters until we know it is not the NOT_BIKE token
   let released = false;
   const sources = new Map();
-  let container;
+  const queries = new Set();
+  let lastError;
   try {
-    for (let round = 0; round < 4; round++) {
-      const stream = client.beta.messages.stream(
-        {
-          model: MODEL,
-          max_tokens: 32000,
-          ...(FALLBACK ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
-          thinking: { type: "adaptive" },
-          output_config: { effort: "medium" },
-          system: SYSTEM,
-          tools: [{
-            type: "web_search_20260318", name: "web_search", max_uses: 8,
-            user_location: { type: "approximate", country: "IN", timezone: "Asia/Kolkata" },
-          }],
-          messages,
-          ...(container ? { container } : {}),
-        },
-        { signal: ctl.signal },
-      );
-      stream.on("streamEvent", (ev) => {
-        if (ev.type === "content_block_start") {
-          const b = ev.content_block;
-          if (b.type === "server_tool_use") emit("status", { text: "Searching the web" });
-          if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
-            for (const r of b.content) if (r.url?.startsWith("https://")) sources.set(r.url, r.title || r.url);
-            emit("status", { text: `Read ${sources.size} pages` });
+    if (!ai) throw Object.assign(new Error("no key"), { kind: "nokey" });
+    emit("status", { text: "Searching the web" });
+    for (const model of MODELS) {
+      try {
+        const stream = await ai.models.generateContentStream({
+          model,
+          contents,
+          config: { systemInstruction: SYSTEM, tools: [{ googleSearch: {} }], abortSignal: ctl.signal },
+        });
+        for await (const chunk of stream) {
+          const meta = chunk.candidates?.[0]?.groundingMetadata;
+          for (const q of meta?.webSearchQueries || []) {
+            if (!queries.has(q)) {
+              queries.add(q);
+              if (queries.size > 1 && queries.size <= MAX_SEARCHES) emit("status", { text: "Searching the web" });
+            }
           }
-        }
-        if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
-          if (released) return emit("text", { delta: ev.delta.text });
-          held += ev.delta.text;
+          let grew = false;
+          for (const g of meta?.groundingChunks || []) {
+            const uri = g.web?.uri;
+            if (uri?.startsWith("https://") && !sources.has(uri)) { sources.set(uri, g.web.title || uri); grew = true; }
+          }
+          if (grew) emit("status", { text: `Read ${sources.size} pages` });
+          const piece = chunk.text || "";
+          if (!piece) continue;
+          if (released) { emit("text", { delta: piece }); continue; }
+          held += piece;
           const t = held.trimStart();
           if (t.length >= NOT_BIKE_TOKEN.length || !NOT_BIKE_TOKEN.startsWith(t)) {
-            if (t.startsWith(NOT_BIKE_TOKEN)) { released = "not_bike"; return; }
+            if (t.startsWith(NOT_BIKE_TOKEN)) { released = "not_bike"; continue; }
             released = true;
             emit("text", { delta: held });
           }
         }
-      });
-      const msg = await stream.finalMessage();
-      if (msg.container?.id) container = msg.container.id;
-      if (msg.stop_reason === "refusal") throw Object.assign(new Error("Claude declined this question"), { code: "refused" });
-      if (msg.stop_reason !== "pause_turn") break;
-      messages = [...messages, { role: "assistant", content: msg.content }];
+        lastError = null;
+        break;
+      } catch (e) {
+        lastError = e;
+        // Only move to the next model if nothing reached the rider yet and the problem is quota or availability.
+        if (released || held || ctl.signal.aborted || ![403, 404, 429, 500, 503].includes(statusOf(e))) break;
+      }
     }
+    if (lastError) throw lastError;
     if (released !== true) {
       const t = held.trim();
       const notBike = released === "not_bike" || !t || NOT_BIKE_TOKEN.startsWith(t);
@@ -131,18 +138,17 @@ async function chat(req, res) {
     emit("done", { sources: [...sources].slice(0, 12).map(([url, title]) => ({ url, title })) });
   } catch (e) {
     if (!ctl.signal.aborted) {
-      const apiMsg = String(e?.error?.error?.message || e?.message || "");
-      const msg = e instanceof Anthropic.AuthenticationError || !process.env.ANTHROPIC_API_KEY
-          ? "MotoMind's Anthropic API key is missing or wrong. Add ANTHROPIC_API_KEY in the server's environment settings."
-        : /credit balance/i.test(apiMsg) ? "MotoMind's Anthropic account is out of credits. Add credits at console.anthropic.com (Billing)."
-        : e instanceof Anthropic.PermissionDeniedError ? "This Anthropic API key isn't allowed to use this model or web search. Check the key's workspace settings."
-        : e instanceof Anthropic.NotFoundError ? `The model "${MODEL}" isn't available to this API key. Change MOTOMIND_MODEL.`
-        : e instanceof Anthropic.RateLimitError ? "Too many questions right now, or the account hit its spend limit. Try again in a minute."
-        : e instanceof Anthropic.InternalServerError || e?.status === 529 ? "Claude is busy right now. Try again in a minute."
-        : e?.code === "refused" ? e.message
+      const code = statusOf(e), text = String(e?.message || "");
+      const msg = e.kind === "nokey" ? "MotoMind's Google Gemini API key is missing. Add GEMINI_API_KEY in the server's environment settings."
+        : /API key not valid|API_KEY_INVALID|invalid api key/i.test(text) ? "MotoMind's Google Gemini API key is wrong. Copy it again from aistudio.google.com and update GEMINI_API_KEY."
+        : code === 429 ? "MotoMind's free Google quota is used up for now. Wait a minute and try again; if it keeps happening, the daily free limit is reached and it resets tomorrow."
+        : code === 403 ? "This Gemini API key isn't allowed to use these models. Create a new key at aistudio.google.com."
+        : code === 404 ? `None of these models are available to this key: ${MODELS.join(", ")}. Change MOTOMIND_MODEL.`
+        : code >= 500 ? "Google's AI service is busy right now. Try again in a minute."
+        : /SAFETY|blocked/i.test(text) ? "This question was blocked by the AI's safety filter. Try asking it another way."
         : "Something went wrong while searching. Please try again.";
       // Never log the question itself; the API's error text describes the request settings only.
-      console.error("chat failed:", e?.status || "", e?.name || "", apiMsg.slice(0, 300));
+      console.error("chat failed:", code || "", e?.name || "", text.slice(0, 300));
       emit("error", { message: msg });
     }
   }
