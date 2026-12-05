@@ -23,13 +23,16 @@ const SEARCH_TOOL = {
     description: "Search the live web. Returns up to 5 pages with title, url and the relevant text. Use it before answering any bike question; run several searches (official site, BikeWale, BikeDekho, ZigWheels, Autocar India) to fill every field.",
     parametersJsonSchema: {
       type: "object",
-      properties: { query: { type: "string", description: "What to search for, e.g. 'Kawasaki Ninja ZX-10R 2026 on-road price Delhi'" } },
+      properties: {
+        query: { type: "string", description: "What to search for, e.g. 'Kawasaki Ninja ZX-10R 2026 on-road price Delhi'" },
+        bike: { type: "string", description: "Only when the rider asked to see a photo/picture of a bike: its full name, e.g. 'Kawasaki Ninja ZX-10R'. Otherwise leave out." },
+      },
       required: ["query"],
     },
   }],
 };
 
-async function searchWeb(query, signal) {
+async function searchWeb(query, signal, withImages = false) {
   const r = await fetch("https://api.tavily.com/search", {
     method: "POST",
     signal,
@@ -37,7 +40,7 @@ async function searchWeb(query, signal) {
       "content-type": "application/json",
       ...(TAVILY_KEY ? { authorization: `Bearer ${TAVILY_KEY}` } : { "x-tavily-access-mode": "keyless" }),
     },
-    body: JSON.stringify({ query: scrub(query).slice(0, 300), max_results: 5, search_depth: "basic", country: "india" }),
+    body: JSON.stringify({ query: scrub(query).slice(0, 300), max_results: 5, search_depth: "basic", country: "india", include_images: withImages }),
   });
   if (!r.ok) {
     const err = new Error(`search ${r.status}`);
@@ -45,7 +48,11 @@ async function searchWeb(query, signal) {
     throw err;
   }
   const data = await r.json();
-  return (data.results || []).map((x) => ({ title: String(x.title || ""), url: String(x.url || ""), content: String(x.content || "").slice(0, 1500) }));
+  const images = (data.images || [])
+    .map((i) => String(typeof i === "string" ? i : i?.url || ""))
+    .filter((u) => u.startsWith("https://") && !/\.svg(\?|$)|logo|icon|sprite|placeholder/i.test(u));
+  const results = (data.results || []).map((x) => ({ title: String(x.title || ""), url: String(x.url || ""), content: String(x.content || "").slice(0, 1500) }));
+  return { results, images };
 }
 
 // Strip personal data before anything leaves this server. public/index.html has the same function.
@@ -114,7 +121,10 @@ async function chat(req, res) {
   res.on("close", () => ctl.abort());
 
   const sources = new Map();
-  let searches = 0, searchFailures = 0;
+  let searches = 0, searchFailures = 0, imagesSent = false;
+  // Photos only when the rider asked for them.
+  const lastText = contents.at(-1).parts.map((p) => p.text || "").join(" ");
+  const wantsPhoto = /\b(photos?|pics?|pictures?|images?|wallpapers?|show me|look(s|ing)? like)\b/i.test(lastText);
   const config = { systemInstruction: SYSTEM, tools: [SEARCH_TOOL], abortSignal: ctl.signal };
 
   // One answer: let the model call search_web until it writes the spec sheet.
@@ -136,7 +146,12 @@ async function chat(req, res) {
           searches++;
           emit("status", { text: "Searching the web" });
           try {
-            const results = await searchWeb(String(call.args?.query || ""), ctl.signal);
+            const bike = wantsPhoto ? String(call.args?.bike || "").trim().slice(0, 80) : "";
+            const { results, images } = await searchWeb(String(call.args?.query || ""), ctl.signal, Boolean(bike) && !imagesSent);
+            if (bike && images.length && !imagesSent) {
+              imagesSent = true;
+              for (const url of images.slice(0, 3)) emit("image", { url, alt: bike });
+            }
             for (const r of results) if (r.url.startsWith("https://")) sources.set(r.url, r.title || r.url);
             emit("status", { text: `Read ${sources.size} pages` });
             response = { results };

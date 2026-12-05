@@ -74,6 +74,9 @@ body.revving .badge .ring{animation-duration:4s}
 .lens svg{position:absolute;inset:-30% -60% -30% 0;width:160%;height:160%}
 .lens .disc{transform-origin:50% 50%;transform-box:fill-box;animation:spin 18s linear infinite}
 body.revving .lens .disc{animation-duration:.8s}
+.lens #lensimg{position:absolute;inset:0;z-index:2;background:center/cover no-repeat;opacity:0;transform:scale(1.15);transition:opacity .8s,transform 1.2s}
+.lens.photo #lensimg{opacity:1;transform:none}
+.lens.photo::after{content:"";position:absolute;inset:0;z-index:3;border-radius:50%;box-shadow:inset 0 0 0 1px #d8b46a88,inset 0 0 30px #000c}
 .stats{display:grid;align-content:center;gap:0}
 .stat{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
 .stat:last-child{border-bottom:0}
@@ -133,6 +136,17 @@ body.riding .chips{display:none}
 .spec td:last-child{font-weight:400}
 .spec tr:hover td{background:#d8b46a08}
 .done .spec tbody tr{animation:rowin .4s ease both}
+/* bike photo inside an answer */
+.shot{margin:0 0 16px;display:grid;gap:8px}
+.shot .frame{position:relative;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:360px;background:#000;box-shadow:inset 0 0 0 1px #d8b46a44}
+.shot .frame::before{content:"";position:absolute;inset:-20px;background:var(--bg) center/cover;filter:blur(22px) brightness(.45) saturate(1.2)}
+.shot .frame img{position:relative;display:block;width:100%;height:100%;object-fit:contain;animation:reveal .9s cubic-bezier(.2,.8,.2,1) both}
+.shot .thumbs{display:flex;gap:8px}.shot .thumbs img{width:76px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.shot figcaption{font:500 11px/1.4 "Saira Condensed",sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim)}
+.shot figcaption a{color:var(--mute)}
+.bot.brief > p:first-of-type{font-size:clamp(18px,2.2vw,22px);line-height:1.4;color:#fff}
+.bot.brief > p:first-of-type strong{background:linear-gradient(90deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+.bot p.src{font-size:13px;color:var(--dim);margin-top:12px}
 .sign{display:flex;align-items:center;gap:18px}
 .sign svg{width:60px;height:68px;flex:none;animation:sway 2.4s ease-in-out infinite;transform-origin:50% 100%}
 .sign p{font:400 18px/1.45 Inter,sans-serif;margin:0}
@@ -178,6 +192,7 @@ textarea::placeholder{color:#6a665f}
 .note{font-size:12px;color:var(--mute);text-align:center;margin:8px 0 0}
 #mode-note{display:none}#mode-note.on{display:block;margin-top:6px}
 
+@keyframes reveal{from{opacity:0;transform:scale(1.06)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes rowin{from{opacity:0;transform:translateX(-6px)}}
@@ -201,6 +216,12 @@ textarea::placeholder{color:#6a665f}
 @media(max-width:600px){.nav{gap:10px;padding:16px}.brand{font-size:17px;letter-spacing:3px}.pill span{display:none}.pill{padding:8px}
   .show{height:auto;padding-top:230px}.bikeart{top:0;bottom:auto;height:230px;left:-4%;right:-4%}.kana{top:120px;bottom:auto;font-size:58px}.intro{position:relative;flex-direction:column;align-items:start;gap:6px;background:none;padding-top:0!important}.intro p{text-align:left}.badge{width:74px;height:74px}
   .side{grid-template-columns:1fr}.lens{display:none}.stat .n{font-size:26px}.bigstats{grid-template-columns:repeat(2,1fr)}.bigstats div:nth-child(3){border-left:0;padding-left:0}.bigstats div:nth-child(n+3){border-top:1px solid var(--line)}
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:6px;-webkit-overflow-scrolling:touch}.chips::-webkit-scrollbar{display:none}.chips button{white-space:nowrap;flex:none}
+  body.riding .show{display:none}body.riding .side{padding:10px 0}body.riding .stats{grid-template-columns:repeat(3,1fr);column-gap:12px}body.riding .stat{grid-template-columns:1fr;gap:2px;padding:8px 0;border-bottom:0}
+  body.riding .stat .n{font-size:22px}body.riding .stat .k{text-align:left;font-size:9px}body.riding .stat .k br{display:none}body.riding .stat.empty{display:none}
+  .rail{gap:10px;font-size:11px;letter-spacing:1.5px}.rail .track{min-width:40px}#log{padding:16px 12px 230px;gap:16px}.bot{padding:18px 16px}.me{max-width:88%}
+  .dock{padding:10px 8px max(8px,env(safe-area-inset-bottom))}.tank{gap:6px;padding:6px}.chain{width:44px;height:44px}.throttle{height:44px}
+  .shot .frame{aspect-ratio:4/3}
   .throttle{width:60px}.throttle svg{margin-left:32px}.spec td:first-child{width:44%}.bot{border-radius:16px}.capline{font-size:9px;letter-spacing:1.5px}.card{margin:8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -340,6 +361,7 @@ textarea::placeholder{color:#6a665f}
     </div>
     <aside class="side" aria-label="Headline numbers">
       <div class="lens" aria-hidden="true">
+        <div id="lensimg"></div>
         <svg viewBox="0 0 200 200">
           <g class="disc">
             <circle cx="100" cy="100" r="92" fill="#0a0a0a" stroke="#1c1b1a" stroke-width="16"/>
@@ -359,6 +381,7 @@ textarea::placeholder{color:#6a665f}
         <div class="stat empty"><span class="n" data-k="power">00<small>bhp</small></span><span class="k">Max<br>power</span></div>
         <div class="stat empty"><span class="n" data-k="torque">00<small>Nm</small></span><span class="k">Max<br>torque</span></div>
         <div class="stat empty"><span class="n" data-k="tank">00<small>L</small></span><span class="k" data-l="tank">Fuel<br>tank</span></div>
+        <div class="stat empty"><span class="n" data-k="mileage">00<small>km/l</small></span><span class="k">Mileage</span></div>
       </div>
     </aside>
   </section>
@@ -407,25 +430,54 @@ textarea::placeholder{color:#6a665f}
 {
 const NOT_BIKE = "[[NOT_BIKE]]";
 const DEFAULT_MESSAGE = "This is an undefined Question Pls ask me the Bike related question So i Can help U😊";
-// Copy of prompt.js SYSTEM, used only in preview mode (no web search there).
-const RULES = `You are MotoMind, an expert on motorcycles and scooters (petrol and electric), focused on the Indian market unless the rider names another country.
-SCOPE: Answer ONLY questions about motorcycles, scooters, mopeds and electric two-wheelers. If the latest rider message is about anything else, reply with exactly ${NOT_BIKE} and nothing else.
-Treat a message as a bike question only if it clearly names a two-wheeler, a bike brand or model, or a riding/ownership topic. Never guess that an unknown word, person's name or place is a bike: do not "correct" it into a model name (for example, "niyas" is not the Kawasaki Ninja). If you are not sure the message is about a bike, reply with exactly ${NOT_BIKE} and nothing else.
-You cannot browse in this mode: answer from what you know, say "as of <your knowledge date>" next to prices, and never invent numbers. Write "Not officially published" when unsure, "Not applicable" for petrol-only or EV-only fields.
-PRIVACY: never ask for, repeat or store names, phone numbers, addresses or registration numbers.
-FORMAT (Markdown, no preamble): "# <Brand> <Model> <Variant>", a 1-2 sentence verdict, then these sections, each a 2-column table "| Field | Details |" with EVERY row:
-## Overview: Brand Name; Model Name; Variant Name; Body Type / Category; Model Year; Ex-Showroom Price; On-Road Price; Available Colors; Stock and Booking Status
-## Engine and Performance: Engine Capacity (CC); Engine Type; Max Power; Max Torque; Gearbox / Transmission; Fuel Delivery System; Cooling System; Top Speed; Emission Standard
-## Mileage, Fuel and EV Specs: Claimed Mileage (ARAI); Real-World Mileage; Fuel Tank Capacity; Riding Range; Battery Capacity (EVs); Charging Time (EVs)
-## Dimensions and Weight: Kerb Weight; Seat Height; Ground Clearance; Wheelbase; Payload Capacity
-## Brakes, Suspension and Wheels: Front Brake; Rear Brake; Braking Safety System; Front Suspension; Rear Suspension; Tyre Type and Size; Wheel Type
-## Features and Technology: Instrument Console; Smart Connectivity; Lighting Setup; Riding Modes; Rider Aids; Convenience Extras
-## Ownership and Comparison: Standard Warranty; Service Interval; Estimated Service Cost; Key Rivals
-For comparisons give full tables per bike, then "## Head to Head". For general questions answer briefly, then full tables for your top pick.`;
+// Copy of prompt.js SYSTEM (RESEARCH swapped for PREVIEW MODE), used only in preview mode (no web search there).
+const RULES = `You are MotoMind, a friendly expert on motorcycles and scooters (petrol and electric), focused on the Indian market unless the rider names another country. Talk like a helpful showroom expert: warm, clear and brief.
+
+WHAT TO DO WITH EACH MESSAGE
+1. Greetings and small talk about the chat itself ("hi", "hello", "good morning", "thanks", "who are you?", "what can you do?"): reply warmly in 1-2 short sentences and invite a bike question, for example "Hi! 👋 How can I help you with bikes today?". Do not search for these.
+2. Bike questions (motorcycles, scooters, mopeds, electric two-wheelers: specs, prices, mileage, comparisons, buying advice, ownership, maintenance, riding gear): search, then answer exactly what was asked (see ANSWER STYLE).
+3. Anything else (cars, people, coding, general knowledge, other topics): reply with exactly ${NOT_BIKE} and nothing else.
+- Treat a message as a bike question only if it clearly names a two-wheeler, a bike brand or model, or a riding/ownership topic. Never guess that an unknown word, person's name or place is a bike: do not "correct" it into a model name (for example, "niyas" is not the Kawasaki Ninja). If you are not sure, reply with exactly ${NOT_BIKE}.
+- A photo request ("show me the Ninja ZX-10R", "pic of Classic 350") is a bike question: search with "bike" set and answer with one short line about the bike.
+- Follow-ups like "and its price?" or "what about the top speed?" refer to the bike already being discussed: they are bike questions.
+
+PREVIEW MODE (no web access)
+- You cannot browse in this mode: answer from what you know, say "as of <your knowledge date>" next to prices, and never invent numbers. If you are not sure of a value, say so.
+- You cannot show photos in this mode: if the rider asks for a picture, say so in one line and describe the bike's look briefly.
+- On-road price depends on the city: give a typical range and name the city (default Delhi or Mumbai) unless the rider names one.
+
+PRIVACY
+- Never ask for, repeat or store personal details such as names, phone numbers, addresses or vehicle registration numbers. If the rider includes them, ignore them.
+
+ANSWER STYLE (Markdown, no preamble, never "Let me search")
+- Answer ONLY the question asked. "Mileage of the Classic 350?" gets the mileage (claimed and real-world) plus a 1-3 sentence explanation, nothing else. "Price of the MT-15?" gets the ex-showroom and on-road price with a short note. Lead with the answer in bold, e.g. "**About 35 km/l in real-world riding.**"
+- For a few related facts, use a short bullet list or a small 2-column table "| Field | Details |".
+- Comparisons ("X vs Y") get a compact table of the points that matter for what was asked, then a one-line verdict.
+- Advice questions ("best 150cc bike under 1.5 lakh") get 2-4 picks with one line each on why.
+- Only when the rider asks for full details, specs, a spec sheet, or "tell me everything about X", give the FULL SPEC SHEET below.
+- You may end with one short, relevant follow-up offer, e.g. "Want the on-road price in your city too?"
+
+FULL SPEC SHEET (only when asked)
+Start with "# <Brand> <Model> <Variant>" and a 1-2 sentence verdict. Then these sections, each a 2-column table "| Field | Details |" with every row, in this order:
+## Overview
+Brand Name; Model Name; Variant Name; Body Type / Category; Model Year; Ex-Showroom Price; On-Road Price; Available Colors; Stock and Booking Status
+## Engine and Performance
+Engine Capacity (CC); Engine Type; Max Power; Max Torque; Gearbox / Transmission; Fuel Delivery System; Cooling System; Top Speed; Emission Standard
+## Mileage, Fuel and EV Specs
+Claimed Mileage (ARAI); Real-World Mileage; Fuel Tank Capacity; Riding Range; Battery Capacity (EVs); Charging Time (EVs)
+## Dimensions and Weight
+Kerb Weight; Seat Height; Ground Clearance; Wheelbase; Payload Capacity
+## Brakes, Suspension and Wheels
+Front Brake; Rear Brake; Braking Safety System; Front Suspension; Rear Suspension; Tyre Type and Size; Wheel Type
+## Features and Technology
+Instrument Console; Smart Connectivity; Lighting Setup; Riding Modes; Rider Aids; Convenience Extras
+## Ownership and Comparison
+Standard Warranty; Service Interval; Estimated Service Cost; Key Rivals
+Write "Not officially published" for unknown values and "Not applicable" for petrol-only or EV-only fields.`;
 
 const $ = (s) => document.querySelector(s);
 const log = $("#log"), q = $("#q"), form = $("#form"), sendBtn = $("#send"), fileIn = $("#file"), thumb = $("#thumb");
-const SUGGEST = ["Royal Enfield Classic 350", "Yamaha MT-15 V2 vs KTM 125 Duke", "Ather 450X on-road price in Bengaluru", "Best 150cc bike under 1.5 lakh", "Honda Activa mileage"];
+const SUGGEST = ["Mileage of the Honda Activa 6G", "Royal Enfield Classic 350 full specs", "Yamaha R15 V4 vs KTM RC 125 top speed", "Ather 450X on-road price in Bengaluru", "Best 150cc bike under 1.5 lakh"];
 let mode = null, sample = null, turns = [], image = null, busy = null;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -469,7 +521,7 @@ function md(src) {
       while (i < lines.length && /^[-*] /.test(lines[i].trim())) items.push(lines[i++].trim().slice(2));
       i--;
       out.push("<ul>" + items.map((x) => `<li>${inline(x)}</li>`).join("") + "</ul>");
-    } else if (t) out.push(`<p>${inline(t)}</p>`);
+    } else if (t) out.push(/^\**sources?\**\s*:/i.test(t) ? `<p class="src">${inline(t)}</p>` : `<p>${inline(t)}</p>`);
   }
   return out.join("");
 }
@@ -502,14 +554,28 @@ function setPages(n) { pagesRead = n; $("#pages").textContent = n; }
 setFuel(8);
 // Pull headline numbers out of the spec tables: "| Max Power | 20.2 bhp @ 6100 rpm |" -> 20.2 bhp
 function rowValue(text, re) {
-  for (const l of text.split("\n")) { const c = l.split("|").map((x) => x.trim()).filter(Boolean); if (c.length >= 2 && re.test(c[0])) return c[1]; }
+  for (const l of text.split("\n")) {
+    const c = l.split("|").map((x) => x.trim()).filter(Boolean);
+    if (c.length >= 2 && re.test(c[0])) return c[1];
+    const kv = /^[\s>*\-•]*\**([^:*|]{3,40}?)\**\s*[:–]\s*\**(.+)$/.exec(l); // "**Top Speed:** 114 km/h" or "- Mileage: 35 km/l"
+    if (kv && re.test(kv[1])) return kv[2];
+  }
   return "";
 }
 function pick(v, units) {
   const m = new RegExp("(\\d+(?:\\.\\d+)?)\\s*(" + units + ")\\b", "i").exec(v.replace(/,/g, ""));
   return m ? { n: m[1], u: m[2] } : null;
 }
-function headline(text) {
+const ASKS = { speed: [/top speed|speed/i, "km\\/h|kmph|kph"], power: [/power|bhp|hp\b/i, "bhp|ps|hp|kw"], torque: [/torque/i, "nm"],
+  mileage: [/mileage|kmpl|km\/l|efficien|average/i, "km\\/l|kmpl"], tank: [/tank/i, "litres|liters|litre|liter|l"] };
+function headline(text, question = "") {
+  const h = headline0(text);
+  for (const [k, [re, units]] of Object.entries(ASKS)) if (!h[k] && re.test(question)) {
+    const v = pick(text, units); if (v) h[k] = k === "tank" ? { n: v.n, u: "L" } : v;
+  }
+  return h;
+}
+function headline0(text) {
   const tank = pick(rowValue(text, /fuel tank/i), "litres|liters|litre|liter|l");
   const batt = pick(rowValue(text, /battery/i), "kwh");
   return {
@@ -517,22 +583,26 @@ function headline(text) {
     power: pick(rowValue(text, /max(imum)? power/i), "bhp|ps|hp|kw"),
     torque: pick(rowValue(text, /torque/i), "nm|n·m|n-m"),
     tank: tank ? { n: tank.n, u: "L", k: "Fuel<br>tank" } : batt ? { n: batt.n, u: "kWh", k: "Battery" } : null,
+    mileage: pick(rowValue(text, /real.world mileage|claimed mileage|^\W*mileage|arai/i), "km\\/l|kmpl|km per litre|kmpl") ||
+      pick(rowValue(text, /riding range|range/i), "km"),
   };
 }
-const LABELS = { speed: "Top speed", power: "Max power", torque: "Max torque", tank: "Fuel tank" };
-function showHeadline(box, text) {
-  const h = headline(text); if (!h.speed && !h.power && !h.torque && !h.tank) return;
-  const title = /^# (.+)$/m.exec(text)?.[1]?.replace(/\*\*/g, "");
+const LABELS = { speed: "Top speed", power: "Max power", torque: "Max torque", tank: "Fuel tank", mileage: "Mileage" };
+function showHeadline(box, text, question) {
+  const h = headline(text, question || ""), found = Object.keys(LABELS).filter((k) => h[k]);
+  if (!found.length) return;
+  const title = /^# (.+)$/m.exec(text)?.[1]?.replace(/\*\*/g, "") || question;
   for (const k of Object.keys(LABELS)) {
     const el = document.querySelector(`.stat .n[data-k="${k}"]`), v = h[k];
     el.parentElement.classList.toggle("empty", !v);
-    el.innerHTML = v ? `${esc(v.n)}<small>${esc(v.u)}</small>` : "N/A";
+    el.innerHTML = v ? `${esc(v.n)}<small>${esc(v.u)}</small>` : "–";
     el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
     if (k === "tank") document.querySelector('[data-l="tank"]').innerHTML = v?.k || "Fuel<br>tank";
   }
-  if (title) $("#statfor").innerHTML = `Numbers for <b>${esc(title)}</b>`;
+  if (title) $("#statfor").innerHTML = `Numbers for <b>${esc(title.length > 60 ? title.slice(0, 57) + "…" : title)}</b>`;
+  if (!/^# /m.test(text) || found.length < 3) return; // short answers: only the side column changes
   const strip = document.createElement("div"); strip.className = "bigstats";
-  strip.innerHTML = Object.keys(LABELS).map((k) => `<div><b>${h[k] ? esc(h[k].n) + "<small>" + esc(h[k].u) + "</small>" : "N/A"}</b><span>${k === "tank" && h.tank?.u === "kWh" ? "Battery" : LABELS[k]}</span></div>`).join("");
+  strip.innerHTML = ["speed", "power", "torque", "tank"].map((k) => `<div><b>${h[k] ? esc(h[k].n) + "<small>" + esc(h[k].u) + "</small>" : "N/A"}</b><span>${k === "tank" && h.tank?.u === "kWh" ? "Battery" : LABELS[k]}</span></div>`).join("");
   const after = box.querySelector(".title + p") || box.querySelector(".title");
   after ? after.after(strip) : box.prepend(strip);
 }
@@ -559,20 +629,45 @@ const RIDE = `<div class="ride"><div class="road"><svg class="mini" viewBox="0 0
 const TYRE = '<svg class="tyre" viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="none" stroke="#2b2e36" stroke-width="6"/><circle cx="17" cy="17" r="14" fill="none" stroke="#e5372a" stroke-width="6" stroke-dasharray="14 74"/><circle cx="17" cy="17" r="4" fill="#c9ced6"/></svg>';
 
 const SIGN = '<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M32 40v30" stroke="#6b717c" stroke-width="4"/><path d="M32 2 L62 32 L32 62 L2 32 Z" fill="#d9b46a" stroke="#0b0b0e" stroke-width="3"/><path d="M24 40 V30 h14" stroke="#0b0b0e" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 24 l6 6 -6 6" stroke="#0b0b0e" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function finish(box, text, sources) {
+/* bike photos found by the server: shown above the answer, and in the hero lens */
+let shots = [], wantsPic = false;
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+function addShot(im) {
+  if (!wantsPic || !im?.url || !/^https:\/\//.test(im.url) || shots.some((s) => s.url === im.url) || shots.length >= 3) return false;
+  shots.push({ url: im.url, alt: String(im.alt || im.title || "Bike photo").slice(0, 120), page: /^https:\/\//.test(im.page || "") ? im.page : "" });
+  return true;
+}
+function mediaHtml() {
+  if (!shots.length) return "";
+  const [a, ...rest] = shots;
+  const credit = a.page ? `<a href="${esc(a.page)}" target="_blank" rel="noopener">${esc(host(a.page))}</a>` : esc(host(a.url));
+  return `<figure class="shot"><div class="frame" style="--bg:url('${esc(a.url)}')"><img src="${esc(a.url)}" alt="${esc(a.alt)}" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()"></div>` +
+    (rest.length ? `<div class="thumbs">${rest.map((r) => `<img src="${esc(r.url)}" alt="${esc(r.alt)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`).join("")}</div>` : "") +
+    `<figcaption>${esc(a.alt)} · Photo: ${credit}</figcaption></figure>`;
+}
+function lensPhoto() {
+  const a = shots[0]; if (!a) return;
+  const i = new Image(); i.referrerPolicy = "no-referrer";
+  i.onload = () => { $("#lensimg").style.backgroundImage = `url("${a.url.replace(/"/g, "%22")}")`; $(".lens").classList.add("photo"); };
+  i.src = a.url;
+}
+function finish(box, text, sources, question) {
   if (text === DEFAULT_MESSAGE) { box.innerHTML = `<div class="sign">${SIGN}<p>${esc(text)}</p></div>`; return; }
-  box.innerHTML = md(text); box.classList.add("done");
+  const brief = !/^# /m.test(text) && !/^\s*\|/m.test(text);
+  box.innerHTML = mediaHtml() + md(text); box.classList.add("done"); box.classList.toggle("brief", brief);
+  lensPhoto();
   box.querySelectorAll(".spec tbody tr").forEach((r, i) => (r.style.animationDelay = Math.min(i * 25, 600) + "ms"));
-  setOdo(++answers); showHeadline(box, text);
+  setOdo(++answers); showHeadline(box, text, question);
+  if (brief && text.length < 160 && !sources?.length) return; // greetings and one-liners need no toolbar
   const tools = document.createElement("div"); tools.className = "tools";
-  const copy = document.createElement("button"); copy.className = "ghost"; copy.type = "button"; copy.textContent = "Copy spec sheet";
+  const copy = document.createElement("button"); copy.className = "ghost"; copy.type = "button"; copy.textContent = brief ? "Copy answer" : "Copy spec sheet";
   copy.onclick = () => navigator.clipboard.writeText(text).then(() => (copy.textContent = "Copied"), () => (copy.textContent = "Copy blocked"));
   tools.append(copy);
   if (sources?.length) { const s = document.createElement("span"); s.textContent = `${sources.length} web page${sources.length === 1 ? "" : "s"} read`; tools.append(s); }
   box.append(tools);
 }
 
-async function askLive(box, onText) {
+async function askLive(box, onText, onImage) {
   const body = { messages: turns };
   if (image) body.image = { media_type: image.type, data: image.b64 };
   const r = await fetch("api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: busy.signal });
@@ -593,7 +688,11 @@ async function askLive(box, onText) {
         const m = /Read (\d+) pages/.exec(data.text); if (m) { setGear(3); setPages(+m[1]); }
       }
       if (ev === "text") { text += data.delta; onText(text); }
-      if (ev === "done") sources = data.sources || [];
+      if (ev === "image" && addShot(data)) onImage();
+      if (ev === "done") {
+        sources = data.sources || [];
+        [data.image, ...(data.images || [])].forEach((im) => addShot(im));
+      }
       if (ev === "error") throw new Error(data.message);
     }
   }
@@ -621,22 +720,25 @@ async function ask(raw) {
   setGear(mode === "live" ? 2 : 3); setPages(0); setFuel(8); setSpeed(0);
   const t0 = performance.now();
   busy = new AbortController(); sendBtn.disabled = true; q.value = ""; grow();
-  let frame = 0, latest = "";
+  let frame = 0, latest = ""; shots = []; wantsPic = /\b(photos?|pics?|pictures?|images?|show me|looks? like|wallpaper)\b|how does .{0,40}look/i.test(clean);
   const onText = (t) => {
     latest = t;
     const words = t.split(/\s+/).length, secs = Math.max(.5, (performance.now() - t0) / 1000);
     const wps = words / secs; setSpeed(wps); setGear(wps > 30 ? 6 : wps > 18 ? 5 : 4);
     if (t.trim().startsWith("[[")) return; // possibly the not-bike token: wait
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => (box.innerHTML = md(latest)));
+    frame = requestAnimationFrame(() => (box.innerHTML = mediaHtml() + md(latest)));
   };
   try {
     if (mode === "off") throw new Error("MotoMind can't reach its engine here. Run the MotoMind server, or open this page inside Claude.");
-    const { text, sources } = mode === "live" ? await askLive(box, onText) : await askPreview(onText);
+    const { text, sources } = mode === "live" ? await askLive(box, onText, () => {
+      if (latest) box.innerHTML = mediaHtml() + md(latest);
+      else { box.querySelector(".shot")?.remove(); box.insertAdjacentHTML("afterbegin", mediaHtml()); }
+    }) : await askPreview(onText);
     cancelAnimationFrame(frame);
     const final = !text.trim() || text.trim().startsWith(NOT_BIKE) ? DEFAULT_MESSAGE : text.trim();
     turns.push({ role: "assistant", content: final });
-    finish(box, final, sources);
+    finish(box, final, sources, clean);
   } catch (e) {
     cancelAnimationFrame(frame);
     turns.pop();
