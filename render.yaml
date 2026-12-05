@@ -1,0 +1,14 @@
+# One-click setup on Render's free plan: Dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: motomind
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false # Render asks you for the key; it is never stored in GitHub
+      - key: MOTOMIND_MODEL
+        value: claude-haiku-5-5

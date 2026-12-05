@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MotoMind</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Saira:wght@500;600;700&family=Saira+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a private superbike showroom after hours: quiet, polished, fast.
+   IDEA: the page is a superbike cockpit at night. A road runs under the hero, an instrument cluster reports what MotoMind is doing,
+         the textbox is a fuel tank wrapped in tyre tread, attachments clip on with a chain, Send is a throttle grip.
+   COLOUR and TYPE: carbon black, brushed chrome, champagne gold for luxury, one racing red for action.
+         Saira (racing numerals) for display, Inter for reading. Dark always: it is a night ride.
+   LAYOUT: cockpit hero, cluster strip, answers as spec sheets in one 900px column, tank composer docked at the bottom. */
+:root{color-scheme:dark;--bg:#070709;--panel:#121318;--panel2:#1a1c22;--line:#2a2d35;--ink:#eceef2;--mute:#9aa1ad;--chrome:#c9ced6;
+  --gold:#d9b46a;--gold2:#f3dca4;--red:#e5372a;--red2:#ff5a43;--ok:#3ccf8e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.backdrop{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;
+  background:radial-gradient(900px 420px at 80% -8%,#3a1a1255 0,transparent 65%),radial-gradient(700px 380px at 0% 110%,#d9b46a14 0,transparent 60%),
+  repeating-linear-gradient(45deg,#0d0d10 0 3px,#09090b 3px 6px)}
+.backdrop .disc{position:absolute;right:-180px;top:30vh;width:620px;height:620px;opacity:.05;animation:spin 40s linear infinite}
+.backdrop .streak{position:absolute;top:12%;height:1px;width:40vw;left:100%;background:linear-gradient(90deg,transparent,var(--gold) 50%,transparent);opacity:.25;animation:streak 3.8s linear infinite}
+.backdrop .streak:nth-child(2){top:22%;animation-delay:-1s;animation-duration:3.1s}.backdrop .streak:nth-child(3){top:58%;animation-delay:-2.2s;background:linear-gradient(90deg,transparent,var(--red) 50%,transparent)}
+.backdrop .streak:nth-child(4){top:81%;animation-delay:-.4s;animation-duration:4.6s}.backdrop .streak:nth-child(5){top:40%;animation-delay:-3s;animation-duration:5.2s}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.sr{position:absolute;left:-9999px}
+
+/* shift lights: chase left to right while MotoMind searches */
+.shift{position:fixed;top:0;left:0;right:0;height:3px;z-index:9;display:grid;grid-template-columns:repeat(10,1fr);gap:3px;padding:0 3px}
+.shift i{background:#1b1c21;border-radius:0 0 2px 2px;--c:var(--ok)}
+.shift i:nth-child(n+5){--c:var(--gold)}.shift i:nth-child(n+9){--c:var(--red)}
+body.revving .shift i{animation:shift 1s linear infinite;animation-delay:calc(var(--n) * .08s)}
+
+.top{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px);position:sticky;top:0;z-index:5;background:linear-gradient(#070709f0,#07070900)}
+.logo{display:flex;align-items:center;gap:10px;font:700 24px/1 Saira,sans-serif;letter-spacing:.5px}
+.logo b{background:linear-gradient(180deg,#fff7e2,var(--gold) 55%,#8a6a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.logo small{font:600 9px/1 Saira,sans-serif;letter-spacing:3px;color:var(--mute);display:block;margin-top:3px}
+.logo svg{width:36px;height:36px}.logo .rotor{transform-origin:18px 18px;animation:spin 6s linear infinite}
+.pill{margin-inline-start:auto;font-size:13px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap;display:flex;gap:7px;align-items:center;background:#0d0e12cc}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mute)}.pill.live i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.ghost{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:8px 14px;min-height:40px;cursor:pointer;font-size:14px;transition:border-color .2s}
+.ghost:hover{border-color:var(--gold)}
+
+.stage{max-width:1100px;margin:0 auto;padding:8px max(4vw,16px) 0;display:grid;gap:12px}
+.scene{position:relative;height:clamp(200px,30vw,300px);border-radius:24px;overflow:hidden;background:linear-gradient(#0b0e1d,#16101a 60%,#0b0b0e);
+  box-shadow:0 30px 80px #000c,inset 0 0 0 1px #ffffff10;transition:height .6s cubic-bezier(.2,.8,.2,1)}
+.scene::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:1px solid #d9b46a40}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.hero{display:grid;gap:6px;padding:10px 4px 2px}
+.kicker{font:600 12px/1 Saira,sans-serif;letter-spacing:4px;color:var(--gold);text-transform:uppercase}
+.hero h1{font:600 clamp(30px,4.6vw,50px)/1.05 Saira,sans-serif;margin:0;text-wrap:balance}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,var(--gold2),var(--gold) 40%,var(--red2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:0;color:var(--mute);max-width:64ch}
+
+/* instrument cluster */
+.cluster{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.gaugebox{display:grid;gap:4px;align-content:center;justify-items:center;padding:12px 8px 10px;border-radius:18px;min-height:112px;
+  background:radial-gradient(120% 90% at 50% 0%,#1f2129,#101116);box-shadow:inset 0 1px #ffffff12,0 10px 30px #0009;border:1px solid #23252c}
+.gaugebox .lbl{font:600 10px/1 Saira,sans-serif;letter-spacing:2px;color:var(--mute);text-transform:uppercase}
+.gaugebox .sub{font-size:11px;color:#6f7682}
+.gaugebox .v{font:700 26px/1 "Saira Condensed",Saira,sans-serif;font-variant-numeric:tabular-nums;color:#fff}
+.gaugebox svg{width:100%;max-width:110px;height:52px}
+.gear .v{font-size:46px;color:var(--gold2);text-shadow:0 0 18px #d9b46a66;transition:transform .25s}
+.gear .v.kick{transform:scale(1.25)}
+.fuelbar{display:flex;gap:3px;margin:4px 0}.fuelbar i{width:9px;height:18px;border-radius:2px;background:#24262d;transition:background .3s}
+.fuelbar i.on{background:linear-gradient(var(--gold2),var(--gold))}.fuelbar.low i.on{background:var(--red)}
+.odo{display:flex;gap:2px;margin:4px 0}.odo b{font:700 22px/1 "Saira Condensed",sans-serif;background:#050506;color:#fff;padding:5px;border-radius:4px;box-shadow:inset 0 -9px #ffffff08;min-width:20px;text-align:center}
+.odo b:last-child{background:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 4px}
+.chips button{border:1px solid var(--line);background:linear-gradient(180deg,#1a1c22,#121318);border-radius:99px;padding:9px 14px 9px 12px;min-height:44px;cursor:pointer;font-size:14px;transition:.25s;display:flex;align-items:center;gap:8px}
+.chips button::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}
+.chips button:hover{border-color:var(--gold);transform:translateY(-2px);box-shadow:0 8px 20px #d9b46a1a}
+body.riding .scene{height:130px}body.riding .hero,body.riding .chips{display:none}
+
+#log{max-width:900px;margin:0 auto;padding:18px max(4vw,16px) 250px;display:grid;gap:18px}
+.msg{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.me{justify-self:end;max-width:min(560px,90%);background:linear-gradient(180deg,#2b2e36,#1c1e24);border:1px solid #3a3e48;padding:11px 16px;border-radius:18px 18px 4px 18px;white-space:pre-wrap;box-shadow:0 10px 30px #0007}
+.me img{display:block;max-width:180px;border-radius:10px;margin-bottom:8px}
+.bot{position:relative;background:linear-gradient(180deg,#15161c,#0f1014);border:1px solid var(--line);border-radius:22px;padding:22px clamp(14px,3vw,28px);box-shadow:0 24px 70px #000a}
+.bot::before{content:"";position:absolute;left:24px;right:24px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.ride{display:grid;gap:10px}
+.ride .road{position:relative;height:46px;border-radius:12px;overflow:hidden;background:#0b0b0e;border:1px solid #1f2127}
+.ride .road::after{content:"";position:absolute;left:0;right:0;top:38px;height:2px;background:repeating-linear-gradient(90deg,#d9dde466 0 18px,transparent 18px 40px);animation:lane .4s linear infinite}
+.ride .mini{position:absolute;top:4px;left:0;width:64px;height:36px;animation:cruise 2.8s cubic-bezier(.5,0,.5,1) infinite}
+.ride .mini .w{transform-box:fill-box;transform-origin:center;animation:spin .4s linear infinite}
+.ride .st{color:var(--mute);font-size:14px}
+.bot .title{font:700 clamp(26px,3.6vw,36px)/1.1 Saira,sans-serif;margin:2px 0 10px;padding-top:14px;position:relative}
+.bot .title::before{content:"";position:absolute;top:0;left:0;width:80px;height:8px;background:conic-gradient(#fff 25%,#0000 0 50%,#fff 0 75%,#0000 0) 0 0/8px 8px;opacity:.85}
+.bot h2{font:600 16px/1.2 Saira,sans-serif;letter-spacing:1px;color:var(--gold2);margin:26px 0 8px;display:flex;align-items:center;gap:10px;text-transform:uppercase}
+.bot h2 svg{width:28px;height:28px;flex:none;padding:4px;border-radius:8px;background:#d9b46a14;border:1px solid #d9b46a33}
+.bot h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#d9b46a55,transparent)}
+.bot h3{font:600 16px Saira,sans-serif;margin:16px 0 6px}
+.bot p{margin:6px 0}.bot ul{margin:6px 0;padding-left:20px}.bot li{margin:3px 0}
+.bot a{color:var(--gold2);text-decoration-thickness:1px;text-underline-offset:3px}
+.bot strong{color:#fff}
+.spec{width:100%;border-collapse:collapse;font-size:15px}
+.spec th,.spec td{padding:9px 10px;border-bottom:1px solid #22242b;text-align:left;vertical-align:top}
+.spec thead th{font:500 11px Inter;letter-spacing:1px;text-transform:uppercase;color:var(--mute);border-bottom-color:#3a3e48}
+.spec td:first-child{color:var(--mute);width:38%}
+.spec tr:hover td{background:#d9b46a0a}
+.done .spec tbody tr{animation:rowin .4s ease both}
+.sign{display:flex;align-items:center;gap:16px}
+.sign svg{width:64px;height:72px;flex:none;animation:sway 2.4s ease-in-out infinite;transform-origin:50% 100%}
+.sign p{font:500 18px/1.4 Inter,sans-serif;margin:0}
+.tools{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:13px}
+.notice{font-size:13px;color:var(--mute);border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
+.err{color:#ffb4ab}
+
+/* the fuel-tank composer */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:16px max(4vw,12px) max(12px,env(safe-area-inset-bottom));background:linear-gradient(#07070900,#070709f4 38%)}
+.dock form{max-width:900px;margin:0 auto}
+.tank{position:relative;display:flex;align-items:flex-end;gap:8px;padding:8px;border-radius:36px 36px 28px 28px;border:5px solid transparent;
+  background:linear-gradient(180deg,#24262e,#121318 60%,#0d0e12) padding-box,repeating-linear-gradient(90deg,#3b3f49 0 6px,#15161a 6px 9px,#2c2f37 9px 12px,#101114 12px 16px) border-box;
+  box-shadow:0 18px 50px #000b,inset 0 1px #ffffff1a,inset 0 -12px 24px #0006;transition:box-shadow .3s}
+.tank::before{content:"";position:absolute;left:16%;right:16%;top:0;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);opacity:.7}
+.tank:focus-within{animation:tread .5s linear infinite;box-shadow:0 18px 50px #000b,0 0 0 1px #d9b46a55,0 0 34px #d9b46a22}
+.chain,.throttle{flex:none;width:50px;height:50px;border-radius:50%;border:1px solid var(--line);background:radial-gradient(circle at 35% 30%,#2b2e36,#15161b);cursor:pointer;display:grid;place-items:center;transition:border-color .2s,box-shadow .2s}
+.chain:hover{border-color:var(--gold)}
+.chain svg{width:34px;height:34px}
+.chain .links{animation:chainrun .9s linear infinite paused}
+.chain:hover .links,.chain.on .links{animation-play-state:running}
+.chain.on{border-color:var(--gold);box-shadow:0 0 14px #d9b46a44}
+.field{flex:1;display:grid;gap:4px;padding:2px}
+.capline{display:flex;align-items:center;gap:8px;font:600 10px/1 Saira,sans-serif;letter-spacing:2px;color:#6f7682;text-transform:uppercase;padding:4px 4px 0}
+.capline .cap{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle,#c9ced6 0 35%,#4a4f5a 36% 60%,#22242b 61%);box-shadow:0 0 0 1px #3a3e48}
+.capline .ign{margin-left:auto;display:flex;align-items:center;gap:6px}
+.capline .ign i{width:7px;height:7px;border-radius:50%;background:#3a3e48;transition:.3s}
+.tank:focus-within .ign i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+textarea{width:100%;resize:none;border:0;background:transparent;color:var(--ink);font:16px/1.45 Inter,sans-serif;max-height:160px;padding:6px 4px 8px;outline:none}
+textarea:focus-visible{outline:none}
+textarea::placeholder{color:#6f7682}
+.tach{height:4px;border-radius:4px;background:#1d1f25;overflow:hidden}.tach i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok),var(--gold) 65%,var(--red));transition:width .2s}
+#thumb{display:none;align-items:center;gap:8px;font-size:13px;color:var(--mute)}#thumb.on{display:flex;animation:rise .3s ease both}
+#thumb img{width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--gold)}#thumb button{border:0;background:none;cursor:pointer;color:var(--mute);min-height:32px;text-decoration:underline}
+.throttle{position:relative;width:70px;border-radius:18px;border:0;overflow:visible;background:linear-gradient(90deg,#2a2c33 0 66%,var(--red) 66%);box-shadow:inset 0 1px #ffffff22,0 6px 18px #e5372a33}
+.throttle::before{content:"";position:absolute;inset:7px 26px 7px 7px;border-radius:9px;background:repeating-linear-gradient(90deg,#43464f 0 3px,#1d1f25 3px 6px);transition:transform .2s}
+.throttle:hover::before{transform:skewX(-10deg)}
+.throttle svg{position:relative;width:18px;height:18px;margin-left:40px}
+.throttle.twist{animation:twist .5s ease}.throttle:disabled{opacity:.5;cursor:default}
+.exhaust{position:absolute;right:-6px;top:50%;width:12px;height:12px;border-radius:50%;background:#c9ced6;opacity:0;pointer-events:none;filter:blur(3px)}
+.throttle.twist .exhaust{animation:puff .9s ease-out}.throttle.twist .exhaust:nth-of-type(2){animation-delay:.12s}.throttle.twist .exhaust:nth-of-type(3){animation-delay:.24s}
+.note{font-size:13px;color:var(--mute);text-align:center;margin:8px 0 0}
+#mode-note{display:none}#mode-note.on{display:block;margin-top:6px}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes rowin{from{opacity:0;transform:translateX(-6px)}}
+@keyframes tread{to{background-position:0 0,16px 0}}
+@keyframes chainrun{to{stroke-dashoffset:-12}}
+@keyframes twist{40%{transform:rotateX(55deg) scale(.95)}}
+@keyframes puff{0%{opacity:.7;transform:translate(0,-50%) scale(.4)}100%{opacity:0;transform:translate(46px,-90%) scale(2.4)}}
+@keyframes road{to{stroke-dashoffset:-120}}
+@keyframes lane{to{background-position:-40px 0}}
+@keyframes drift{to{transform:translateX(-800px)}}
+@keyframes poles{to{transform:translateX(-200px)}}
+@keyframes bob{50%{transform:translateY(-2px)}}
+@keyframes flicker{50%{opacity:.75}}
+@keyframes cruise{0%{left:-70px}100%{left:calc(100% + 10px)}}
+@keyframes streak{to{transform:translateX(-180vw)}}
+@keyframes shift{0%,30%{background:var(--c);box-shadow:0 0 10px var(--c)}31%,100%{background:#1b1c21;box-shadow:none}}
+@keyframes sway{50%{transform:rotate(-6deg)}}
+@keyframes glint{0%,70%{transform:translateX(-60px)}100%{transform:translateX(200px)}}
+.wheel{transform-box:fill-box;transform-origin:center;animation:spin .55s linear infinite}
+.dash{animation:road .5s linear infinite}.far{animation:drift 30s linear infinite}.near{animation:drift 13s linear infinite}.poles{animation:poles 1.6s linear infinite}
+.bike{animation:bob .35s ease-in-out infinite}.beam{animation:flicker 2.6s ease-in-out infinite}
+.glint{animation:glint 4s ease-in-out infinite}
+.needle{transform-origin:690px 128px;transform:rotate(-110deg);transition:transform .9s cubic-bezier(.3,1.6,.5,1)}
+body.revving .needle{animation:rev 1.2s ease-in-out infinite alternate}
+body.revving .wheel{animation-duration:.25s}body.revving .dash{animation-duration:.22s}body.revving .poles{animation-duration:.7s}
+@keyframes rev{from{transform:rotate(-60deg)}to{transform:rotate(85deg)}}
+#spdneedle{transform-origin:60px 54px;transform:rotate(-90deg);transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
+@media(max-width:760px){.cluster{grid-template-columns:repeat(3,1fr)}.cluster .hide-sm{display:none}}
+@media(max-width:600px){.scene .gauge{display:none}.throttle{width:60px}.throttle svg{margin-left:32px}.spec td:first-child{width:44%}.bot{border-radius:16px}.backdrop .disc{display:none}.gaugebox{min-height:84px;padding:8px 4px}.gaugebox svg{height:38px}.gear .v{font-size:36px}.logo small{display:none}.logo{font-size:19px}.logo svg{width:28px;height:28px}.top{gap:8px}.pill{padding:6px 9px;font-size:12px}.ghost{padding:8px 11px;font-size:13px}.ghost{white-space:nowrap}body.riding .cluster .sub{display:none}body.riding .gaugebox{min-height:70px}.capline{font-size:9px;letter-spacing:1px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true">
+  <i class="streak"></i><i class="streak"></i><i class="streak"></i><i class="streak"></i><i class="streak"></i>
+  <svg class="disc" viewBox="0 0 200 200"><g fill="none" stroke="#d9b46a"><circle cx="100" cy="100" r="96" stroke-width="6"/><circle cx="100" cy="100" r="40" stroke-width="10"/>
+    <path stroke-width="3" d="M100 4v26M100 170v26M4 100h26M170 100h26M32 32l18 18M150 150l18 18M32 168l18-18M150 50l18-18"/></g>
+    <g fill="#d9b46a"><circle cx="100" cy="62" r="5"/><circle cx="138" cy="100" r="5"/><circle cx="100" cy="138" r="5"/><circle cx="62" cy="100" r="5"/>
+    <circle cx="100" cy="18" r="3"/><circle cx="182" cy="100" r="3"/><circle cx="100" cy="182" r="3"/><circle cx="18" cy="100" r="3"/><circle cx="158" cy="42" r="3"/><circle cx="42" cy="158" r="3"/><circle cx="42" cy="42" r="3"/><circle cx="158" cy="158" r="3"/></g></svg>
+</div>
+<div class="shift" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i><i style="--n:9"></i></div>
+
+<header class="top">
+  <div class="logo" aria-label="MotoMind">
+    <svg viewBox="0 0 36 36" aria-hidden="true"><g class="rotor"><circle cx="18" cy="18" r="15" fill="none" stroke="#d9b46a" stroke-width="2.4"/>
+      <g fill="#d9b46a"><circle cx="18" cy="6.5" r="1.6"/><circle cx="29.5" cy="18" r="1.6"/><circle cx="18" cy="29.5" r="1.6"/><circle cx="6.5" cy="18" r="1.6"/><circle cx="26" cy="10" r="1.6"/><circle cx="10" cy="26" r="1.6"/><circle cx="26" cy="26" r="1.6"/><circle cx="10" cy="10" r="1.6"/></g></g>
+      <circle cx="18" cy="18" r="6" fill="#e5372a"/><circle cx="18" cy="18" r="2.2" fill="#f3dca4"/></svg>
+    <span><b>MotoMind</b><small>BIKE INTELLIGENCE</small></span>
+  </div>
+  <span class="pill" id="pill"><i></i><span id="pill-t">Starting engine</span></span>
+  <button class="ghost" id="new" type="button">New ride</button>
+</header>
+
+<section class="stage">
+  <div class="scene" aria-hidden="true">
+    <svg viewBox="0 0 800 260" preserveAspectRatio="xMidYMax slice">
+      <defs>
+        <linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="#fff7d6" stop-opacity=".55"/><stop offset="1" stop-color="#fff7d6" stop-opacity="0"/></linearGradient>
+        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a52"/><stop offset=".5" stop-color="#e5372a"/><stop offset="1" stop-color="#7d1710"/></linearGradient>
+        <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c9"/><stop offset=".5" stop-color="#d9b46a"/><stop offset="1" stop-color="#7a5a22"/></linearGradient>
+        <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4f7"/><stop offset="1" stop-color="#6b717c"/></linearGradient>
+        <linearGradient id="shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <radialGradient id="lamp"><stop offset="0" stop-color="#f3dca4" stop-opacity=".6"/><stop offset="1" stop-color="#f3dca4" stop-opacity="0"/></radialGradient>
+        <clipPath id="tankclip"><path d="M96 112 C120 92 160 84 186 88 L226 92 C236 94 240 104 232 110 L200 124 L110 126 Z"/></clipPath>
+        <g id="hills"><path d="M0 170 L60 140 L120 158 L190 118 L260 150 L330 128 L400 160 L470 122 L540 150 L610 132 L680 156 L750 126 L800 150 V200 H0Z"/></g>
+        <g id="city"><path d="M0 200V178h22v-14h18v20h14v-30h20v24h16v-10h22v18h18v-26h12v30h24v-16h20v22h16v-34h22v28h18v-12h20v20h22v-24h14v30h20v-18h16v22h24v-28h18v24h20v-14h16v20h22v-30h14v26h20v-12h18v18h22v-22h16v24h20v-16h18v20h22v-28h16v26h20v-12h24V200Z"/></g>
+        <g id="windows" fill="#d9b46a" opacity=".55"><rect x="30" y="182" width="2" height="3"/><rect x="84" y="176" width="2" height="3"/><rect x="150" y="186" width="2" height="3"/><rect x="230" y="178" width="2" height="3"/><rect x="300" y="184" width="2" height="3"/><rect x="380" y="172" width="2" height="3"/><rect x="460" y="186" width="2" height="3"/><rect x="520" y="180" width="2" height="3"/><rect x="610" y="184" width="2" height="3"/><rect x="700" y="176" width="2" height="3"/><rect x="760" y="186" width="2" height="3"/></g>
+        <g id="pole"><path d="M0 202V122h14" stroke="#2b2e36" stroke-width="3" fill="none"/><circle cx="14" cy="124" r="22" fill="url(#lamp)"/><circle cx="14" cy="123" r="3" fill="#f3dca4"/></g>
+        <g id="spokes"><circle r="34" fill="#0d0e12" stroke="#2b2e36" stroke-width="9"/><circle r="27" fill="none" stroke="#555b66" stroke-width="1.5"/><circle r="20" fill="none" stroke="url(#gold)" stroke-width="2" stroke-dasharray="6 4"/><path d="M0-26V26M-26 0H26M-18-18L18 18M18-18L-18 18" stroke="url(#gold)" stroke-width="3"/><circle r="6" fill="url(#metal)"/></g>
+      </defs>
+      <circle cx="640" cy="44" r="30" fill="#f4efe0" opacity=".07"/><circle cx="640" cy="44" r="16" fill="#f4efe0" opacity=".85"/>
+      <g fill="#ffffff" opacity=".5"><circle cx="90" cy="30" r="1.2"/><circle cx="210" cy="60" r="1"/><circle cx="330" cy="24" r="1.4"/><circle cx="470" cy="50" r="1"/><circle cx="560" cy="20" r="1.2"/><circle cx="740" cy="70" r="1"/></g>
+      <g class="far" fill="#171a2b"><use href="#hills"/><use href="#hills" x="800"/></g>
+      <g class="near"><g fill="#100f16"><use href="#city"/><use href="#city" x="800"/></g><use href="#windows"/><use href="#windows" x="800"/></g>
+      <rect y="200" width="800" height="60" fill="#0b0b0e"/>
+      <g class="poles"><use href="#pole" x="40"/><use href="#pole" x="240"/><use href="#pole" x="440"/><use href="#pole" x="640"/><use href="#pole" x="840"/></g>
+      <path class="dash" d="M0 232H800" stroke="#d9dde4" stroke-width="3" stroke-dasharray="40 80" opacity=".55"/>
+      <path d="M0 202H800" stroke="#2b2e36" stroke-width="2"/>
+      <polygon class="beam" points="442,128 800,92 800,210 442,140" fill="url(#beam)"/>
+      <g class="bike" transform="translate(160 40)">
+        <ellipse cx="160" cy="194" rx="150" ry="8" fill="#000" opacity=".55"/>
+        <g transform="translate(62 158)"><g class="wheel"><use href="#spokes"/></g></g>
+        <g transform="translate(262 158)"><g class="wheel"><use href="#spokes"/></g></g>
+        <path d="M62 158 L130 118 L210 120 L262 158" fill="none" stroke="#3a3e48" stroke-width="7" stroke-linecap="round"/>
+        <path d="M250 158 L232 78" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
+        <path d="M118 124 L150 140 L210 140 L222 120Z" fill="#26282f"/>
+        <path d="M130 130 c10 12 50 14 70 6" stroke="#8b919c" stroke-width="5" fill="none"/>
+        <path d="M58 132 L40 118 L22 150" stroke="url(#metal)" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path d="M96 112 C120 92 160 84 186 88 L226 92 C236 94 240 104 232 110 L200 124 L110 126 Z" fill="url(#body)"/>
+        <g clip-path="url(#tankclip)"><rect class="glint" x="60" y="80" width="30" height="50" fill="url(#shine)"/></g>
+        <path d="M108 117 L228 99" stroke="url(#gold)" stroke-width="2.5"/>
+        <path d="M70 116 L104 104 L126 112 L120 124 L84 126Z" fill="#1d1f25"/>
+        <path d="M150 92 C172 84 196 84 214 90" stroke="#ffd2c9" stroke-width="2" opacity=".6" fill="none"/>
+        <path d="M222 92 L246 66 L262 70 L250 104 Z" fill="url(#body)"/>
+        <circle cx="246" cy="98" r="7" fill="#fff7d6"/><circle cx="246" cy="98" r="12" fill="#fff7d6" opacity=".25"/>
+        <path d="M228 70 L210 60" stroke="#c9ced6" stroke-width="4" stroke-linecap="round"/>
+        <g fill="#15161b"><circle cx="196" cy="54" r="15"/><path d="M150 100 C150 74 176 60 196 62 L210 70 L176 108Z"/></g>
+        <path d="M184 52 h18" stroke="#d9b46a" stroke-width="5" stroke-linecap="round"/>
+        <path d="M160 104 L136 134 L150 140" stroke="#15161b" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g class="gauge">
+        <circle cx="690" cy="128" r="64" fill="#0e0f13" stroke="url(#gold)" stroke-width="3"/>
+        <circle cx="690" cy="128" r="52" fill="none" stroke="#2b2e36" stroke-width="6" stroke-dasharray="230 400" transform="rotate(130 690 128)"/>
+        <circle cx="690" cy="128" r="52" fill="none" stroke="#e5372a" stroke-width="6" stroke-dasharray="52 400" transform="rotate(332 690 128)"/>
+        <g font-family="Saira" font-size="11" fill="#9aa1ad" text-anchor="middle"><text x="652" y="166">0</text><text x="642" y="124">3</text><text x="664" y="88">6</text><text x="716" y="88">9</text><text x="738" y="124">12</text><text x="728" y="166">15</text></g>
+        <text x="690" y="170" font-family="Saira" font-size="10" fill="#6f7682" text-anchor="middle">x1000 rpm</text>
+        <path class="needle" d="M690 128 L690 82" stroke="#ff5a43" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="690" cy="128" r="6" fill="#d9b46a"/>
+      </g>
+    </svg>
+  </div>
+  <div class="hero">
+    <span class="kicker">Live bike intelligence</span>
+    <h1>Ask about any bike. MotoMind <em>rides the web</em> for the answer.</h1>
+    <p>Name a motorcycle or scooter, petrol or electric. You get price, engine, mileage, dimensions, brakes, features, ownership costs and rivals in one spec sheet, with sources.</p>
+  </div>
+  <div class="cluster" aria-label="Instrument cluster">
+    <div class="gaugebox">
+      <span class="lbl">Speed</span>
+      <svg viewBox="0 0 120 60" aria-hidden="true"><path d="M10 54 A50 50 0 0 1 110 54" fill="none" stroke="#24262d" stroke-width="7" stroke-linecap="round"/>
+        <path id="spdarc" d="M10 54 A50 50 0 0 1 110 54" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 158" style="transition:stroke-dasharray .5s"/>
+        <path id="spdneedle" d="M60 54 L60 14" stroke="#ff5a43" stroke-width="2.5" stroke-linecap="round"/><circle cx="60" cy="54" r="4" fill="#d9b46a"/></svg>
+      <span class="v" id="spd">0</span><span class="sub">words a second</span>
+    </div>
+    <div class="gaugebox gear">
+      <span class="lbl">Gear</span>
+      <span class="v" id="gear">N</span>
+      <span class="sub" id="gearlbl">Idle</span>
+    </div>
+    <div class="gaugebox">
+      <span class="lbl">Search fuel</span>
+      <div class="fuelbar" id="fuel"></div>
+      <span class="sub"><span id="fuelv">8</span> of 8 searches left</span>
+    </div>
+    <div class="gaugebox hide-sm">
+      <span class="lbl">Pages read</span>
+      <span class="v" id="pages" style="font-size:36px">0</span>
+      <span class="sub">this answer</span>
+    </div>
+    <div class="gaugebox hide-sm">
+      <span class="lbl">Odometer</span>
+      <div class="odo" id="odo"><b>0</b><b>0</b><b>0</b><b>0</b></div>
+      <span class="sub">answers this ride</span>
+    </div>
+  </div>
+  <div class="chips" id="chips"></div>
+</section>
+
+<main id="log" aria-live="polite"></main>
+
+<div class="dock">
+  <form id="form" autocomplete="off">
+    <div class="tank">
+      <button type="button" class="chain" id="attach" aria-label="Attach a bike photo" title="Attach a bike photo">
+        <svg viewBox="0 0 34 34" fill="none" stroke-linecap="round" aria-hidden="true">
+          <circle cx="8" cy="17" r="5.5" fill="#2b2e36" stroke="#c9ced6" stroke-width="1.5"/><circle cx="26" cy="17" r="5.5" fill="#2b2e36" stroke="#c9ced6" stroke-width="1.5"/>
+          <rect class="links" x="3" y="11" width="28" height="12" rx="6" stroke="#d9b46a" stroke-width="3" stroke-dasharray="4 2"/>
+          <circle cx="8" cy="17" r="1.6" fill="#d9b46a"/><circle cx="26" cy="17" r="1.6" fill="#d9b46a"/>
+        </svg>
+      </button>
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+      <div class="field">
+        <div class="capline" aria-hidden="true"><span class="cap"></span>Fuel tank<span class="ign"><i></i>Ignition</span></div>
+        <div id="thumb"><img alt=""><span>Bike photo chained on</span><button type="button" id="unthumb" aria-label="Remove photo">Remove</button></div>
+        <label for="q" class="sr">Your bike question</label>
+        <textarea id="q" rows="1" maxlength="2000" placeholder="Name a bike, e.g. Royal Enfield Classic 350 Signals"></textarea>
+        <div class="tach" aria-hidden="true"><i id="tach"></i></div>
+      </div>
+      <button class="throttle" id="send" aria-label="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <span class="exhaust"></span><span class="exhaust"></span><span class="exhaust"></span>
+      </button>
+    </div>
+    <p class="note">Bike questions only. Don't share names or registration numbers: MotoMind removes them and keeps no chat history.</p>
+    <p class="note notice" id="mode-note">Preview mode: answers come from Claude's own knowledge without a live web search, so prices may be out of date. Run the MotoMind server for live search.</p>
+  </form>
+</div>
+
+<script>
+{
+const NOT_BIKE = "[[NOT_BIKE]]";
+const DEFAULT_MESSAGE = "This is an undefined Question Pls ask me the Bike related question So i Can help U😊";
+// Copy of prompt.js SYSTEM, used only in preview mode (no web search there).
+const RULES = `You are MotoMind, an expert on motorcycles and scooters (petrol and electric), focused on the Indian market unless the rider names another country.
+SCOPE: Answer ONLY questions about motorcycles, scooters, mopeds and electric two-wheelers. If the latest rider message is about anything else, reply with exactly ${NOT_BIKE} and nothing else.
+Treat a message as a bike question only if it clearly names a two-wheeler, a bike brand or model, or a riding/ownership topic. Never guess that an unknown word, person's name or place is a bike: do not "correct" it into a model name (for example, "niyas" is not the Kawasaki Ninja). If you are not sure the message is about a bike, reply with exactly ${NOT_BIKE} and nothing else.
+You cannot browse in this mode: answer from what you know, say "as of <your knowledge date>" next to prices, and never invent numbers. Write "Not officially published" when unsure, "Not applicable" for petrol-only or EV-only fields.
+PRIVACY: never ask for, repeat or store names, phone numbers, addresses or registration numbers.
+FORMAT (Markdown, no preamble): "# <Brand> <Model> <Variant>", a 1-2 sentence verdict, then these sections, each a 2-column table "| Field | Details |" with EVERY row:
+## Overview: Brand Name; Model Name; Variant Name; Body Type / Category; Model Year; Ex-Showroom Price; On-Road Price; Available Colors; Stock and Booking Status
+## Engine and Performance: Engine Capacity (CC); Engine Type; Max Power; Max Torque; Gearbox / Transmission; Fuel Delivery System; Cooling System; Top Speed; Emission Standard
+## Mileage, Fuel and EV Specs: Claimed Mileage (ARAI); Real-World Mileage; Fuel Tank Capacity; Riding Range; Battery Capacity (EVs); Charging Time (EVs)
+## Dimensions and Weight: Kerb Weight; Seat Height; Ground Clearance; Wheelbase; Payload Capacity
+## Brakes, Suspension and Wheels: Front Brake; Rear Brake; Braking Safety System; Front Suspension; Rear Suspension; Tyre Type and Size; Wheel Type
+## Features and Technology: Instrument Console; Smart Connectivity; Lighting Setup; Riding Modes; Rider Aids; Convenience Extras
+## Ownership and Comparison: Standard Warranty; Service Interval; Estimated Service Cost; Key Rivals
+For comparisons give full tables per bike, then "## Head to Head". For general questions answer briefly, then full tables for your top pick.`;
+
+const $ = (s) => document.querySelector(s);
+const log = $("#log"), q = $("#q"), form = $("#form"), sendBtn = $("#send"), fileIn = $("#file"), thumb = $("#thumb");
+const SUGGEST = ["Royal Enfield Classic 350", "Yamaha MT-15 V2 vs KTM 125 Duke", "Ather 450X on-road price in Bengaluru", "Best 150cc bike under 1.5 lakh", "Honda Activa mileage"];
+let mode = null, sample = null, turns = [], image = null, busy = null;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+  .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+const ICON = {
+  overview: '<path d="M4 17h16M6 17l2-6h8l2 6M9 11l1-3h4l1 3"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  engine: '<rect x="7" y="9" width="10" height="9" rx="1.5"/><path d="M9 9V5h6v4M12 3v2M4 12h3M17 12h3"/>',
+  fuel: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M10 15a2 2 0 0 0 2 2"/>',
+  dims: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+  brakes: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v3M20 12h-3M12 20v-3M4 12h3"/>',
+  tech: '<rect x="4" y="6" width="16" height="11" rx="2"/><path d="M8 21h8M12 17v4M8 12l2-2 2 2 3-3"/>',
+  own: '<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>',
+  vs: '<path d="M4 6h6l2 6-2 6H4M20 6h-6l-2 6 2 6h6"/>',
+};
+function iconFor(t) {
+  const k = t.toLowerCase();
+  const key = /overview|price/.test(k) ? "overview" : /engine|perform/.test(k) ? "engine" : /mileage|fuel|ev|battery/.test(k) ? "fuel"
+    : /dimension|weight/.test(k) ? "dims" : /brake|suspension|wheel/.test(k) ? "brakes" : /feature|tech/.test(k) ? "tech"
+    : /owner|warranty|service/.test(k) ? "own" : /head|vs|compar|rival/.test(k) ? "vs" : "overview";
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="#d9b46a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[key]}</svg>`;
+}
+function md(src) {
+  const lines = src.split("\n"), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i], t = l.trim();
+    if (t.startsWith("|")) {
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) rows.push(lines[i++]);
+      i--;
+      const body = rows.filter((r) => !/^\|?\s*:?-{2,}/.test(r.trim()));
+      const [head, ...rest] = body;
+      out.push('<table class="spec"><thead><tr>' + cells(head).map((c) => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>" +
+        rest.map((r) => "<tr>" + cells(r).map((c) => `<td>${inline(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table>");
+    } else if (t.startsWith("# ")) out.push(`<div class="title">${inline(t.slice(2))}</div>`);
+    else if (t.startsWith("## ")) out.push(`<h2>${iconFor(t)}${inline(t.slice(3))}</h2>`);
+    else if (t.startsWith("### ")) out.push(`<h3>${inline(t.slice(4))}</h3>`);
+    else if (/^[-*] /.test(t)) {
+      const items = [];
+      while (i < lines.length && /^[-*] /.test(lines[i].trim())) items.push(lines[i++].trim().slice(2));
+      i--;
+      out.push("<ul>" + items.map((x) => `<li>${inline(x)}</li>`).join("") + "</ul>");
+    } else if (t) out.push(`<p>${inline(t)}</p>`);
+  }
+  return out.join("");
+}
+
+const STATES = "AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UA|UP|WB";
+function scrub(text) {
+  return String(text)
+    // a value after words like "registration number", "plate", "chassis no", "licence no", "name"
+    .replace(/\b(registration|registraion|regn?|reg\.|number\s*plate|plate|vehicle\s*(?:no|number)|chassis|vin|engine\s*(?:no|number)|licen[cs]e|driving\s*licen[cs]e|aadha?ar|pan|phone|mobile|contact|address|email)(\s*(?:number|no\.?|num|#|card|id)?\s*(?:is|=|:|-)?\s*)((?:[A-Z]{1,3}[ -]?)*[A-Z0-9\/-]*\d[A-Z0-9\/-]*(?:[ -](?:[A-Z]{1,3}\b|[A-Z0-9\/-]*\d[A-Z0-9\/-]*))*)/gi, "$1$2[removed]")
+    .replace(/\b(my name is|my name's|name is|name:|i am called|i'm called)\s+[A-Za-z]+(\s+[A-Z][a-z]+)?/gi, "$1 [removed]")
+    .replace(new RegExp(`\\b(?:${STATES})[\\s-]?\\d{1,2}[\\s-]?[A-Z]{0,3}[\\s-]?\\d{4}\\b`, "gi"), "[removed]") // Indian plate
+    .replace(/\b\d{2}[\s-]?BH[\s-]?\d{4}[\s-]?[A-Z]{1,2}\b/gi, "[removed]") // BH series plate
+    .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/gi, (m) => (/\d/.test(m) && /[A-Z]/i.test(m) ? "[removed]" : m)) // VIN / chassis
+    .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, "[removed]") // PAN
+    .replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, "[removed]") // Aadhaar
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[removed]") // email
+    .replace(/(?:\+?91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/g, "[removed]"); // phone
+}
+
+/* instrument cluster: session-only counters, never stored */
+const GEARS = { N: "Idle", 1: "Typing", 2: "Searching", 3: "Reading pages", 4: "Writing", 5: "Writing fast", 6: "Top gear" };
+let gearNow = "N", answers = 0, fuelLeft = 8, pagesRead = 0, spdTimer = 0;
+function setGear(g) {
+  if (g === gearNow) return; gearNow = g;
+  const v = $("#gear"); v.textContent = g; $("#gearlbl").textContent = GEARS[g];
+  v.classList.remove("kick"); void v.offsetWidth; v.classList.add("kick"); setTimeout(() => v.classList.remove("kick"), 260);
+}
+function setFuel(n) {
+  fuelLeft = Math.max(0, n); $("#fuelv").textContent = fuelLeft;
+  $("#fuel").innerHTML = Array.from({ length: 8 }, (_, i) => `<i class="${i < fuelLeft ? "on" : ""}"></i>`).join("");
+  $("#fuel").classList.toggle("low", fuelLeft <= 2);
+}
+function setSpeed(wps) {
+  const pct = Math.min(1, wps / 40);
+  $("#spd").textContent = Math.round(wps);
+  $("#spdarc").setAttribute("stroke-dasharray", `${(pct * 158).toFixed(1)} 158`);
+  $("#spdneedle").style.transform = `rotate(${-90 + pct * 180}deg)`;
+}
+function setOdo(n) { $("#odo").innerHTML = String(n).padStart(4, "0").slice(-4).split("").map((d) => `<b>${d}</b>`).join(""); }
+function setPages(n) { pagesRead = n; $("#pages").textContent = n; }
+setFuel(8);
+function setPill(live, text) { $("#pill").classList.toggle("live", live); $("#pill-t").textContent = text; }
+async function detectMode() {
+  if (window.claude) { // opened inside Claude as an artifact: no server here
+    sample = await window.claude.use("sample").catch(() => null);
+    if (sample) { mode = "preview"; setPill(false, "Preview, no live search"); $("#mode-note").classList.add("on"); return; }
+  }
+  try {
+    const r = await fetch("api/health", { cache: "no-store" });
+    if (r.ok && (await r.json()).live) { mode = "live"; setPill(true, "Live web search"); return; }
+  } catch {}
+  mode = "off"; setPill(false, "Offline");
+}
+
+function bubble(cls, html) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls; d.innerHTML = html;
+  log.append(d); d.scrollIntoView({ behavior: "smooth", block: "end" });
+  return d;
+}
+const RIDE = `<div class="ride"><div class="road"><svg class="mini" viewBox="0 0 64 36" aria-hidden="true"><g class="w"><circle cx="12" cy="26" r="8" fill="none" stroke="#c9ced6" stroke-width="3"/></g><g class="w" style="transform-origin:52px 26px"><circle cx="52" cy="26" r="8" fill="none" stroke="#c9ced6" stroke-width="3"/></g><path d="M12 26 L26 14 L44 14 L52 26" stroke="#3a3e48" stroke-width="3" fill="none"/><path d="M20 15 C28 8 40 7 48 12 L44 18 L24 19Z" fill="#e5372a"/><path d="M46 8 L52 4" stroke="#d9b46a" stroke-width="2.5" stroke-linecap="round"/><circle cx="54" cy="16" r="2.2" fill="#fff7d6"/></svg></div><span class="st"></span></div>`;
+const TYRE = '<svg class="tyre" viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="none" stroke="#2b2e36" stroke-width="6"/><circle cx="17" cy="17" r="14" fill="none" stroke="#e5372a" stroke-width="6" stroke-dasharray="14 74"/><circle cx="17" cy="17" r="4" fill="#c9ced6"/></svg>';
+
+const SIGN = '<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M32 40v30" stroke="#6b717c" stroke-width="4"/><path d="M32 2 L62 32 L32 62 L2 32 Z" fill="#d9b46a" stroke="#0b0b0e" stroke-width="3"/><path d="M24 40 V30 h14" stroke="#0b0b0e" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 24 l6 6 -6 6" stroke="#0b0b0e" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function finish(box, text, sources) {
+  if (text === DEFAULT_MESSAGE) { box.innerHTML = `<div class="sign">${SIGN}<p>${esc(text)}</p></div>`; return; }
+  box.innerHTML = md(text); box.classList.add("done");
+  box.querySelectorAll(".spec tbody tr").forEach((r, i) => (r.style.animationDelay = Math.min(i * 25, 600) + "ms"));
+  setOdo(++answers);
+  const tools = document.createElement("div"); tools.className = "tools";
+  const copy = document.createElement("button"); copy.className = "ghost"; copy.type = "button"; copy.textContent = "Copy spec sheet";
+  copy.onclick = () => navigator.clipboard.writeText(text).then(() => (copy.textContent = "Copied"), () => (copy.textContent = "Copy blocked"));
+  tools.append(copy);
+  if (sources?.length) { const s = document.createElement("span"); s.textContent = `${sources.length} web page${sources.length === 1 ? "" : "s"} read`; tools.append(s); }
+  box.append(tools);
+}
+
+async function askLive(box, onText) {
+  const body = { messages: turns };
+  if (image) body.image = { media_type: image.type, data: image.b64 };
+  const r = await fetch("api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: busy.signal });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The server could not answer.");
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "", text = "", sources = [];
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let k;
+    while ((k = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, k); buf = buf.slice(k + 2);
+      const ev = /^event: (.+)$/m.exec(chunk)?.[1], data = JSON.parse(/^data: (.+)$/m.exec(chunk)?.[1] || "{}");
+      if (ev === "status") {
+        box.querySelector(".st") && (box.querySelector(".st").textContent = data.text + "…");
+        if (/^Searching/.test(data.text)) { setGear(2); setFuel(fuelLeft - 1); }
+        const m = /Read (\d+) pages/.exec(data.text); if (m) { setGear(3); setPages(+m[1]); }
+      }
+      if (ev === "text") { text += data.delta; onText(text); }
+      if (ev === "done") sources = data.sources || [];
+      if (ev === "error") throw new Error(data.message);
+    }
+  }
+  return { text, sources };
+}
+
+async function askPreview(onText) {
+  const input = [{ role: "user", content: RULES }, ...turns];
+  const opts = { cache: false, signal: busy.signal, onText: ({ text }) => onText(text) };
+  if (image) opts.images = [image.blob];
+  const { text } = await sample(input, opts);
+  return { text, sources: [] };
+}
+
+async function ask(raw) {
+  const clean = scrub(raw.trim());
+  if ((!clean && !image) || busy) return;
+  document.body.classList.add("riding", "revving");
+  const imgHtml = image ? `<img src="${image.url}" alt="Attached bike photo">` : "";
+  bubble("me", imgHtml + esc(clean || "What bike is this?"));
+  if (clean !== raw.trim()) bubble("notice", "Personal details were removed from your message before it was sent.");
+  turns.push({ role: "user", content: clean || "What bike is this? Give the full spec sheet." });
+  const box = bubble("bot", RIDE);
+  box.querySelector(".st").textContent = (mode === "live" ? "Warming up, then searching the web" : "Thinking") + "…";
+  setGear(mode === "live" ? 2 : 3); setPages(0); setFuel(8); setSpeed(0);
+  const t0 = performance.now();
+  busy = new AbortController(); sendBtn.disabled = true; q.value = ""; grow();
+  let frame = 0, latest = "";
+  const onText = (t) => {
+    latest = t;
+    const words = t.split(/\s+/).length, secs = Math.max(.5, (performance.now() - t0) / 1000);
+    const wps = words / secs; setSpeed(wps); setGear(wps > 30 ? 6 : wps > 18 ? 5 : 4);
+    if (t.trim().startsWith("[[")) return; // possibly the not-bike token: wait
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => (box.innerHTML = md(latest)));
+  };
+  try {
+    if (mode === "off") throw new Error("MotoMind can't reach its engine here. Run the MotoMind server, or open this page inside Claude.");
+    const { text, sources } = mode === "live" ? await askLive(box, onText) : await askPreview(onText);
+    cancelAnimationFrame(frame);
+    const final = !text.trim() || text.trim().startsWith(NOT_BIKE) ? DEFAULT_MESSAGE : text.trim();
+    turns.push({ role: "assistant", content: final });
+    finish(box, final, sources);
+  } catch (e) {
+    cancelAnimationFrame(frame);
+    turns.pop();
+    const code = e?.code;
+    const msg = code === "not_granted" ? "MotoMind needs your OK to use Claude. Press Send again to allow it."
+      : code === "rate_limited" ? "Too many questions right now. Try again in a minute."
+      : code === "cancelled" || e?.name === "AbortError" ? "Stopped."
+      : e?.message || "Something went wrong. Please try again.";
+    box.innerHTML = (latest ? md(latest) : "") + `<p class="err">${esc(msg)}</p>`;
+  } finally {
+    busy = null; sendBtn.disabled = false; clearImage();
+    document.body.classList.remove("revving");
+    setGear("N"); clearTimeout(spdTimer); spdTimer = setTimeout(() => setSpeed(0), 1500);
+    if (turns.length > 12) turns = turns.slice(-12);
+  }
+}
+
+if (innerWidth < 600) q.placeholder = "Ask about any bike";
+function grow() { if (!busy) setGear(q.value ? 1 : "N"); q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 160) + "px"; $("#tach").style.width = Math.min(100, q.value.length / 1.2) + "%"; }
+function clearImage() { if (image) URL.revokeObjectURL(image.url); image = null; thumb.classList.remove("on"); $("#attach").classList.remove("on"); fileIn.value = ""; }
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  sendBtn.classList.remove("twist"); void sendBtn.offsetWidth; sendBtn.classList.add("twist");
+  ask(q.value);
+});
+q.addEventListener("input", grow);
+q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+$("#attach").addEventListener("click", () => fileIn.click());
+$("#unthumb").addEventListener("click", clearImage);
+fileIn.addEventListener("change", () => {
+  const f = fileIn.files[0]; if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { bubble("notice", "That photo is over 5 MB. Try a smaller one."); fileIn.value = ""; return; }
+  const rd = new FileReader();
+  rd.onload = () => {
+    image = { blob: f, type: f.type, url: URL.createObjectURL(f), b64: String(rd.result).split(",")[1] };
+    thumb.querySelector("img").src = image.url; thumb.classList.add("on"); $("#attach").classList.add("on"); q.focus();
+  };
+  rd.readAsDataURL(f);
+});
+$("#new").addEventListener("click", () => {
+  busy?.abort(); turns = []; log.innerHTML = ""; clearImage();
+  document.body.classList.remove("riding", "revving");
+  answers = 0; setOdo(0); setPages(0); setFuel(8); setSpeed(0); setGear("N");
+});
+$("#chips").innerHTML = SUGGEST.map((s) => `<button type="button">${esc(s)}</button>`).join("");
+$("#chips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) ask(b.textContent); });
+detectMode();
+}
+</script>
+</body>
+</html>
